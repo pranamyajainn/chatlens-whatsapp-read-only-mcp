@@ -22,3 +22,10 @@ $ bun run typecheck
 $ tsc --noEmit -p .   (no errors)
 $ bun run lint
 Checked 20 files. No fixes applied.
+
+## T0.3: Synthetic fixture generator (2026-11-30)
+Built: src/fixture.ts + scripts/make-fixture.ts. Personal and business accounts, WAL-only recent rows, key tables with dummy values, injection message, Hindi/Hinglish/emoji, 5,000-char message, media, reply, deleted message, broken variants (missing_column, not_sqlite, no_access, not_linked). Numbers use an invalid prefix (91 0...), names are synthetic.
+Evidence:
+$ bun test test/fixture.test.ts
+ 4 pass, 0 fail  (deterministic rows, WAL-only rows absent from main file, cases covered, broken variants)
+$ bun run typecheck && bun run lint   (clean)

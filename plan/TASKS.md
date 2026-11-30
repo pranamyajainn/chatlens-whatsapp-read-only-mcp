@@ -7,7 +7,7 @@ Work in order unless a task is blocked. Each task lists its acceptance check.
 
 - [x] T0.1 Init git repo, Bun + TypeScript, lint, typecheck, test runner, `.gitignore` (.env, *.db, *.sqlite, archives, snapshots). Accept: `bun test`, typecheck and lint run clean.
 - [ ] T0.2 Research check → docs/RESEARCH.md: MCP TS SDK version and transports; MCP authorization spec; each agent format in AGENT_SETUP.md; WhatsApp Mac schema from public sources; Cloudflare remote MCP + OAuth packages. Accept: every item has a link and a date.
-- [ ] T0.3 Synthetic fixture generator per docs/TESTING.md, personal + business accounts + broken variants. Accept: deterministic, used by tests, no real data.
+- [x] T0.3 Synthetic fixture generator per docs/TESTING.md, personal + business accounts + broken variants. Accept: deterministic, used by tests, no real data.
 
 ## Phase 1: Reader and archive
 
