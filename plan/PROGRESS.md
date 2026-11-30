@@ -309,3 +309,11 @@ PASS  own account id source  (OwnJabberID in preferences)
 doctor: all 17 checks passed
 $ chatlens status → account 60b79fa13fc3 status ok, 0/317 chats allowed, 0 messages
 Findings recorded in docs/RESEARCH.md §9. bun test → 75 pass.
+
+## T7.2 and T7.3 (claude.ai part): first real end-to-end use (2026-11-30)
+Done: Pranamya allowed one test chat (named it in chat himself); background sync imported it; this Mac paired with the live ChatLens Cloud (account created by Pranamya on the site); remote turned on on the Mac (`chatlens remote enable`) and in the dashboard; ChatLens added as a custom connector in claude.ai; Pranamya asked a question and got an answer.
+Evidence:
+$ chatlens status → 1/317 chats allowed, 5665 messages
+$ chatlens remote status → paired: yes (https://chatlens.chatlens-cloud.workers.dev, device 9a395d061f5199f9); enabled on this Mac: yes; connector process: installed and running
+Dashboard (metadata only): device online, remote on; connection "Claude" (all devices, all allowed chats); activity: list_chats → 1 chat (c9e04fdc5746), read_chat → 50 messages from c9e04fdc5746 only.
+Not yet: connecting Claude Code locally (`chatlens connect claude-code`).

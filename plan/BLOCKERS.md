@@ -42,7 +42,10 @@ Steps for Pranamya:
 6. Tell Claude Code "done T7.1".
 After this, Claude Code will: run `chatlens doctor` (table names, column names and counts only, never chat names or text), fix any schema mismatch by names and counts, and check the message-type values with counts.
 
-## T7.2: You allow one test chat and read it yourself
+## T7.2: You allow one test chat and read it yourself: RESOLVED 30 Nov 2026 (one chat allowed, 5,665 messages synced, read through claude.ai)
+
+Original entry:
+
 Needed: you pick a chat and look at the output. Claude Code must not see real chat text unless you say so.
 Why: proves allowlist + reading on real data.
 Steps for Pranamya:
@@ -53,7 +56,10 @@ Steps for Pranamya:
 5. Tell Claude Code "done T7.2" and whether names, times (+05:30), media labels and Hindi text looked right. Don't paste message text.
 After this, Claude Code will: fix any formatting issue you describe, using the synthetic fixture only.
 
-## T7.3: Connect Claude Code and the Claude desktop app
+## T7.3: Connect Claude Code and the Claude desktop app: PARTLY DONE 30 Nov 2026 (claude.ai connector works, which the Claude app shares; Claude Code local connect still open)
+
+Original entry:
+
 Needed: you ask a real question in each app.
 Why: the final check that agents can use it.
 Steps for Pranamya:

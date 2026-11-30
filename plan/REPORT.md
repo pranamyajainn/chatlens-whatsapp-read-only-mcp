@@ -8,7 +8,8 @@
 - Remote connector is LIVE (since 30 Nov) at https://chatlens.chatlens-cloud.workers.dev: free Cloudflare plan, no domain, email + password sign-in. Connector URL: …/mcp.
 - Proof: 71 Mac tests + 15 cloud tests pass, typecheck and lint clean, `chatlens doctor --fixture` 14 of 14. All on a synthetic WhatsApp copy.
 - Blocked, needs you: WhatsApp is not installed on this Mac → no real-device test yet (T7.1 to T7.4). Signing and legal before selling (T6.3).
-- Next step for you: install WhatsApp from the Mac App Store, link it to your phone, then follow T7.1 below.
+- Update 30 Nov, evening: working end to end on your real WhatsApp. claude.ai → ChatLens Cloud → your Mac → one allowed chat (5,665 messages) → answer. Dashboard activity shows only that chat was read.
+- Next step for you: decide which chats (or client profiles) agents should see, and whether to connect Claude Code locally too.
 
 ## What works
 - Finds WhatsApp's data, reads it from a private copy, never touches the original → test "sync leaves WhatsApp's files byte-identical with the same mtime" and "sync works when WhatsApp's files and folder are read-only": pass.
