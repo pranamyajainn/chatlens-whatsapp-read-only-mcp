@@ -1,0 +1,28 @@
+{
+  "name": "chatlens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "chatlens": "src/cli.ts" },
+  "workspaces": ["cloud"],
+  "scripts": {
+    "chatlens": "bun src/cli.ts",
+    "test": "bun test",
+    "test:remote": "cd cloud && vitest run",
+    "test:all": "bun test && bun run test:remote",
+    "typecheck": "tsc --noEmit -p .",
+    "lint": "biome check .",
+    "fixture": "bun scripts/make-fixture.ts",
+    "build": "bun scripts/build.ts",
+    "secrets:scan": "bun scripts/secret-scan.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}
