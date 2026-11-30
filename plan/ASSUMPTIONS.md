@@ -27,3 +27,21 @@ Claude Code: add new decisions at the bottom with date and reason. Pranamya can 
 - Q5. Keep messages that were deleted in WhatsApp? Default: no (mirror).
 - Q6. Should Business Platform numbers with no app (Cloud API) be readable later through Sahajta's own systems? Default: later, not in v1.
 - Q7. Who tests the Business account? Default: Shubhang, with his consent.
+
+## Decisions taken by Claude Code during the build (30 Nov 2026)
+
+- D14. Bun installed via npm (`npm i -g bun@1.4.5`), because Homebrew was too slow. Same official binary.
+- D15. MCP SDK v1 (`@modelcontextprotocol/sdk` 1.32.2), not v2. v1 is supported until at least ~Jan 2027 and has everything needed; move to v2 later (docs/RESEARCH.md §1).
+- D16. Chat ids are a keyed hash (HMAC with a random salt stored inside each archive), not a plain hash, so phone numbers can't be recovered by guessing. Account id stays sha256(own JID)[:12] as the spec says.
+- D17. Own account JID: `OwnJabberID` from the WhatsApp container's preferences plist if present, else the Core Data store UUID. Axolotl.sqlite (keys) is never opened, even though one public tool reads the JID from it.
+- D18. Account type: "business" only if a Business-named container appears; otherwise "unknown" and the user labels it. No public source shows how to tell them apart.
+- D19. Deleted-for-everyone = ZMESSAGETYPE 14 (two of three sources). Phase 7 checks it with counts.
+- D20. Contact names come from WhatsApp's chat and group-member tables, not from ContactsV2.sqlite (one less file to read). No name → masked number.
+- D21. `show_numbers` applies to messages imported after it is turned on (the archive stores the display number).
+- D22. `chatlens sync` runs once by default; `--loop` keeps running. The launchd service runs `sync --once --quiet` every 60 s.
+- D23. Errors never echo a chat name or id the agent typed, so output only ever names allowed chats.
+- D24. Cloud: one Worker with `OAuthProvider` (still supported) instead of the newer split auth/resource Workers; hand-written stateless MCP JSON-RPC (2025-11-25 and older) instead of the SDK in the Worker, to keep the bundle small. Spec 2026-07-28 support is a follow-up.
+- D25. Cloud user ids are `g-<google sub>` (and `dev-<email>` locally) because the OAuth library forbids ":".
+- D26. Pairing: the Mac makes its own device token and sends only its hash; the server never sees the token during pairing.
+- D27. Remote rate limit: 120 tool calls per minute per connection, in memory in the user's Durable Object.
+- D28. Windsurf's old config path is print-only (Windsurf is now Devin Desktop; new path supported). opencode uses its V2 `mcp.servers` shape.

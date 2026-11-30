@@ -34,6 +34,13 @@ If it stops (usage limit, laptop closed), run `claude --continue` in the same fo
 - Do not show Claude Code your real chats. The first real-device test only counts tables and messages.
 - When the report lists blockers, do those steps. They need you: logins, Full Disk Access, decisions.
 
+## After the build
+
+- How to use ChatLens: `docs/USER_GUIDE.md`
+- Build report: `plan/REPORT.md`
+- What needs you: `plan/BLOCKERS.md`
+- Remote connector deploy: `docs/DEPLOY.md`; release: `docs/RELEASE.md`
+
 ## Files
 
 | File | What it is |

@@ -1,0 +1,24 @@
+{
+  "manifest_version": "0.3",
+  "name": "chatlens",
+  "display_name": "ChatLens",
+  "version": "0.1.0",
+  "description": "Read-only access to the WhatsApp chats you allow on this Mac. Never sends, edits or deletes anything.",
+  "long_description": "ChatLens reads the WhatsApp Mac app's local database into a private archive, only for chats you allow. This bundle runs the local read-only MCP server. Run `chatlens setup` once first to grant Full Disk Access and pick chats.",
+  "author": { "name": "Sahajta AI" },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/chatlens",
+    "mcp_config": { "command": "${__dirname}/server/chatlens", "args": ["mcp"], "env": {} }
+  },
+  "tools": [
+    { "name": "list_chats", "description": "List the WhatsApp chats the owner allowed." },
+    { "name": "read_chat", "description": "Read messages of one allowed chat." },
+    { "name": "search_messages", "description": "Full-text search across allowed chats." },
+    { "name": "recent_activity", "description": "Allowed chats with new messages." },
+    { "name": "list_accounts", "description": "WhatsApp accounts available on this Mac." }
+  ],
+  "compatibility": { "platforms": ["darwin"] },
+  "keywords": ["whatsapp", "read-only", "chats"],
+  "license": "UNLICENSED"
+}

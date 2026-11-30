@@ -55,16 +55,16 @@ Work in order unless a task is blocked. Each task lists its acceptance check.
 
 ## Phase 6: Ready for others
 
-- [ ] T6.1 User docs in plain words: install, Full Disk Access, pick chats, connect agents, remote, privacy, pause, uninstall. Both account types.
-- [ ] T6.2 Claude desktop one-click bundle if supported (verify).
-- [ ] T6.3 Release checklist (docs/RELEASE.md). Do not execute it: signing and notarization (Apple Developer ID), privacy policy, terms, legal check (WhatsApp terms, trademark, DPDP) → [b] for Pranamya.
+- [x] T6.1 User docs in plain words: install, Full Disk Access, pick chats, connect agents, remote, privacy, pause, uninstall. Both account types.
+- [x] T6.2 Claude desktop one-click bundle if supported (verify).
+- [b] T6.3 Release checklist (docs/RELEASE.md). Do not execute it: signing and notarization (Apple Developer ID), privacy policy, terms, legal check (WhatsApp terms, trademark, DPDP) → [b] for Pranamya.
 
 ## Phase 7: Real device (needs Pranamya)
 
-- [ ] T7.1 Pranamya installs WhatsApp, grants Full Disk Access → run `chatlens doctor` (counts only) → fix schema mismatches by table and column names. → [b] until he confirms the app is installed and synced.
-- [ ] T7.2 Pranamya allows one test chat and checks a read himself.
-- [ ] T7.3 Connect Claude Code + Claude desktop app → he asks a test question.
-- [ ] T7.4 Repeat with a WhatsApp Business account (Shubhang's, with his consent).
+- [b] T7.1 Pranamya installs WhatsApp, grants Full Disk Access → run `chatlens doctor` (counts only) → fix schema mismatches by table and column names. → [b] until he confirms the app is installed and synced.
+- [b] T7.2 Pranamya allows one test chat and checks a read himself.
+- [b] T7.3 Connect Claude Code + Claude desktop app → he asks a test question.
+- [b] T7.4 Repeat with a WhatsApp Business account (Shubhang's, with his consent).
 
 ## Later (not in this goal)
 

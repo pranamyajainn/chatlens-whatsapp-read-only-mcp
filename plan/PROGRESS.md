@@ -254,3 +254,24 @@ $ bun test test/security.test.ts
  (pass) secret scan passes on the repo and catches planted secrets; .env is ignored; pre-commit hook runs it
  (pass) no valid-looking Indian mobile numbers in tracked files  (caught one in test/format.test.ts; replaced with an invalid-prefix number)
 $ bun test → 70 pass, 0 fail
+
+## T6.1: User docs in plain words (2026-11-30)
+Built: docs/USER_GUIDE.md: install, Full Disk Access, pick chats, profiles, connect agents, remote, both account types, privacy, pause, health, uninstall. README links to it.
+Evidence: docs/USER_GUIDE.md; every command in it exists in `chatlens help` and is covered by tests (cli, connect, service, remote).
+
+## T6.2: Claude desktop one-click bundle (2026-11-30)
+Built: bundle/manifest.json (MCPB manifest 0.3, server.type binary) + scripts/bundle.ts → dist/chatlens.mcpb.
+Evidence:
+$ bun run bundle
+Manifest schema validation passes!
+Output: dist/chatlens.mcpb   (manifest.json + server/chatlens, rwxr-xr-x)
+$ <unzipped>/server/chatlens doctor --fixture → doctor: all 14 checks passed
+Not yet tried inside Claude Desktop itself (part of T7.3).
+
+## T6.3: Release checklist (2026-11-30) → blocked
+Built: docs/RELEASE.md. Not executed: signing (Apple Developer ID), privacy policy, terms, legal check need Pranamya → [b], see BLOCKERS.md.
+
+## T7.1-T7.4: Real device (2026-11-30) → blocked
+$ bun src/cli.ts doctor   (real HOME, counts and status only)
+FAIL  WhatsApp data folder  (WhatsApp for Mac is not installed (no WhatsApp data folder found). ...)
+→ [b] with exact steps in BLOCKERS.md.
