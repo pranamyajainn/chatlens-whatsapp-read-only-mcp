@@ -244,3 +244,13 @@ $ bun test → 66 pass, 0 fail; bun run test:remote → 15 passed; typecheck (ro
 
 ## T5.8: Deploy guide (2026-11-30) → blocked
 Built: docs/DEPLOY.md with exact steps. The real deploy needs Pranamya's Cloudflare login and Google client → [b], see BLOCKERS.md.
+
+## Security tests #1, #12, #16 (2026-11-30)
+Built: scripts/secret-scan.ts, .githooks/pre-commit (core.hooksPath set), scripts/ci.sh (frozen lockfile + all checks).
+Evidence:
+$ bun test test/security.test.ts
+ (pass) no WhatsApp client libraries in the lockfile; the core reader has no network code
+ (pass) dependencies are pinned, lockfile is committed, no install scripts are trusted
+ (pass) secret scan passes on the repo and catches planted secrets; .env is ignored; pre-commit hook runs it
+ (pass) no valid-looking Indian mobile numbers in tracked files  (caught one in test/format.test.ts; replaced with an invalid-prefix number)
+$ bun test → 70 pass, 0 fail

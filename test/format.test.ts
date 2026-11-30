@@ -20,8 +20,8 @@ const msg = (o: Partial<MessageRow>): MessageRow => ({
 });
 
 test("masking", () => {
-  expect(maskNumber("919812345123@s.whatsapp.net")).toBe("+91 98xxx xx123");
-  expect(maskNumber("919812345123@s.whatsapp.net", true)).toBe("+919812345123");
+  expect(maskNumber("910012345123@s.whatsapp.net")).toBe("+91 00xxx xx123");
+  expect(maskNumber("910012345123@s.whatsapp.net", true)).toBe("+910012345123");
   expect(maskNumber("120363000000000001@g.us")).toBe("");
   expect(maskNumber("12345678901234@lid")).toBe("");
 });

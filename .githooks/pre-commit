@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocks commits that contain secrets. Enabled with: git config core.hooksPath .githooks
+exec bun scripts/secret-scan.ts --staged
