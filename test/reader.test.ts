@@ -304,3 +304,13 @@ test("chat type comes from the JID suffix first, ZSESSIONTYPE only as fallback",
   expect(chatType("odd-id", 1)).toBe("group");
   expect(chatType("odd-id", 9)).toBe("unknown");
 });
+
+test("the key store (Axolotl.sqlite) is never opened, even when ChatStorage.sqlite is missing", () => {
+  const f = makeFixture(home());
+  for (const ext of ["", "-wal", "-shm"]) Bun.spawnSync(["rm", "-f", f.dbPath + ext]);
+  chmodSync(join(f.folder, "Axolotl.sqlite"), 0o000); // any attempt to open it would fail with EACCES → no_disk_access
+  const before = readdirSync(tmpdir()).filter((n) => n.startsWith("chatlens-snap-")).length;
+  expect(findSources()[0]!.status).toBe("not_linked");
+  expect(readdirSync(tmpdir()).filter((n) => n.startsWith("chatlens-snap-")).length).toBe(before); // never copied
+  chmodSync(join(f.folder, "Axolotl.sqlite"), 0o600);
+});

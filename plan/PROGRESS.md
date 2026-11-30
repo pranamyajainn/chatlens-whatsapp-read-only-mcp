@@ -275,3 +275,16 @@ Built: docs/RELEASE.md. Not executed: signing (Apple Developer ID), privacy poli
 $ bun src/cli.ts doctor   (real HOME, counts and status only)
 FAIL  WhatsApp data folder  (WhatsApp for Mac is not installed (no WhatsApp data folder found). ...)
 → [b] with exact steps in BLOCKERS.md.
+
+## Self-review fixes (2026-11-30)
+- Key store files (Axolotl*.sqlite) are now skipped before any open, even when ChatLens has to look past ChatStorage.sqlite. New test: "the key store (Axolotl.sqlite) is never opened, even when ChatStorage.sqlite is missing".
+- Cloud Durable Object answers the Mac's keepalive ping without waking up.
+
+## Final run (2026-11-30)
+$ bun test → 71 pass, 0 fail, exit code 0
+$ bun run test:remote → 15 passed (workerd)
+$ bun run typecheck → tsc root + cloud, exit 0
+$ bun run lint → Checked 71 files. No fixes applied. exit 0
+$ bun src/cli.ts doctor --fixture → doctor: all 14 checks passed, exit 0
+$ bun scripts/secret-scan.ts → 78 files clean
+$ read-only proof tests (no write tool, never opened for writing, byte-identical, allowlist on both fixtures, key tables, key store never opened, profile isolation, deny purge) → 9 pass, 0 fail

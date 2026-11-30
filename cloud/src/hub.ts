@@ -45,6 +45,12 @@ export class UserHub extends DurableObject<Env> {
   private pending = new Map<string, { resolve: (r: ToolAnswer & { meta?: CallMeta }) => void; timer: ReturnType<typeof setTimeout> }>();
   private hits = new Map<string, number[]>();
 
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // The Mac's 30-second keepalive is answered without waking this object.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
   private async load(): Promise<Device[]> {
     return (await this.ctx.storage.get<Device[]>("devices")) ?? [];
   }

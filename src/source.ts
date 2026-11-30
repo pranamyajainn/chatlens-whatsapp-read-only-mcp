@@ -38,6 +38,8 @@ export const REQUIRED: Record<string, string[]> = {
 };
 
 const FOLDER_RE = /^group\.net\.whatsapp\..+\.shared$/;
+/** Signal/Axolotl key stores (and their backups): never opened, not even to list tables. CLAUDE.md rule 4. */
+export const KEY_STORE_RE = /axolotl/i;
 const SQLITE_HEADER = "SQLite format 3\0";
 
 const isPermError = (e: unknown) => ["EPERM", "EACCES"].includes((e as NodeJS.ErrnoException).code ?? "");
@@ -74,7 +76,7 @@ function inspectFolder(folder: string): Source {
     throw e;
   }
   // Check the usual message store first so other stores (like the key store) are not even opened.
-  const candidates = files.filter((f) => f.endsWith(".sqlite")).sort((a, b) => (a === "ChatStorage.sqlite" ? -1 : b === "ChatStorage.sqlite" ? 1 : a.localeCompare(b)));
+  const candidates = files.filter((f) => f.endsWith(".sqlite") && !KEY_STORE_RE.test(f)).sort((a, b) => (a === "ChatStorage.sqlite" ? -1 : b === "ChatStorage.sqlite" ? 1 : a.localeCompare(b)));
   let unreadable: string | undefined;
   for (const f of candidates) {
     const p = join(folder, f);
