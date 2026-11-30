@@ -7,6 +7,16 @@ It is one Cloudflare Worker (`cloud/`) with two KV namespaces and one Durable Ob
 
 Do not deploy before Pranamya has decided to (CLAUDE.md rule 9). The first deploy is a test deploy.
 
+## Live now (30 Nov 2026)
+
+- Link: https://chatlens.chatlens-cloud.workers.dev (Cloudflare free plan, `workers.dev`, no domain or DNS).
+- Connector URL for claude.ai / ChatGPT / Grok: https://chatlens.chatlens-cloud.workers.dev/mcp
+- Sign-in: email + password, built in. "Sign in with Google" turns on later if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are added as secrets.
+- KV namespaces OAUTH_KV and DATA, Durable Object UserHub, secret SESSION_SECRET (random, never shown).
+- Redeploy after code changes: `cd cloud && npx wrangler deploy`.
+
+The steps below are for a fresh account.
+
 ## What you need
 
 - A Cloudflare account (the free plan is enough to start; Durable Objects with SQLite storage are available on it).

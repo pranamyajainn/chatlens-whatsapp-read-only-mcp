@@ -76,14 +76,14 @@ chatlens serve --show-token    # the token to send as "Authorization: Bearer <to
 
 ## 6. Remote access (optional, off by default)
 
-For claude.ai on the web or phone, ChatGPT, Grok and n8n cloud. It needs ChatLens Cloud running (see docs/DEPLOY.md).
+For claude.ai on the web or phone, ChatGPT, Grok and n8n cloud. ChatLens Cloud runs at https://chatlens.chatlens-cloud.workers.dev.
 
 ```bash
-chatlens remote pair --url https://<your ChatLens Cloud>   # shows a code; type it in the dashboard
-chatlens remote enable                                     # switch 1 of 2, on this Mac
+chatlens remote pair      # shows a code; open the dashboard link, create an account or sign in, type the code
+chatlens remote enable    # switch 1 of 2, on this Mac
 ```
 Switch 2 of 2: "Turn on" next to this Mac in the dashboard.
-Then add `https://<your ChatLens Cloud>/mcp` as a custom connector in claude.ai (Customize → Connectors) or ChatGPT.
+Then add `https://chatlens.chatlens-cloud.workers.dev/mcp` as a custom connector in claude.ai (Customize → Connectors) or ChatGPT. A sign-in tab opens; sign in with the same account.
 When you approve the connection you choose which Macs and which profile it may read.
 
 Turn it off: `chatlens remote disable`, or "Turn off" in the dashboard, or revoke the app under Connections.

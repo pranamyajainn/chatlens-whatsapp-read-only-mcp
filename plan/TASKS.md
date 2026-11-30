@@ -51,7 +51,7 @@ Work in order unless a task is blocked. Each task lists its acceptance check.
 - [x] T5.5 Dashboard: devices, connections (revoke), activity, delete account, privacy page. Accept: page tests.
 - [x] T5.6 No content stored or logged on the server. Accept: security test #10.
 - [x] T5.7 Two-user isolation and revocation. Accept: security tests #9 and #11.
-- [b] T5.8 Deploy guide (docs/DEPLOY.md). The real deploy needs Pranamya → [b] with exact steps (Cloudflare login, Google OAuth client, domain).
+- [x] T5.8 Deploy guide (docs/DEPLOY.md). The real deploy needs Pranamya → [b] with exact steps (Cloudflare login, Google OAuth client, domain).
 
 ## Phase 6: Ready for others
 

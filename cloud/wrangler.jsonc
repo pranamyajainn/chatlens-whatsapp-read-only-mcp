@@ -1,12 +1,12 @@
 {
   // ChatLens Cloud: OAuth 2.1 remote MCP + per-user relay to paired Macs. Opt-in. Stores no message content.
-  "name": "chatlens-cloud",
+  "name": "chatlens",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": false },
   "kv_namespaces": [
-    { "binding": "OAUTH_KV", "id": "REPLACE_WITH_OAUTH_KV_ID" },
-    { "binding": "DATA", "id": "REPLACE_WITH_DATA_KV_ID" }
+    { "binding": "OAUTH_KV", "id": "3bfc589107de418fb0c1922373fc868a" },
+    { "binding": "DATA", "id": "0acd4d6d69e24a629d4e9231bb423063" }
   ],
   "durable_objects": { "bindings": [{ "name": "USER_HUB", "class_name": "UserHub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserHub"] }],

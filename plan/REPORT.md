@@ -5,9 +5,9 @@
 ## Summary (max 8 lines)
 - Works now: ChatLens reads the WhatsApp chats you allow → gives them to AI agents on your Mac through MCP, read-only. No send tool exists.
 - Agents on this Mac: Claude Code, Claude desktop (also as a one-click bundle), Codex, Gemini CLI, Cursor, Devin Desktop, Qwen Code, Kimi CLI, opencode, Grok Build, n8n on the Mac.
-- Remote connector (claude.ai web and phone, ChatGPT, Grok, n8n cloud) is built and passes an end-to-end test on this Mac. Not deployed.
+- Remote connector is LIVE (since 30 Nov) at https://chatlens.chatlens-cloud.workers.dev: free Cloudflare plan, no domain, email + password sign-in. Connector URL: …/mcp.
 - Proof: 71 Mac tests + 15 cloud tests pass, typecheck and lint clean, `chatlens doctor --fixture` 14 of 14. All on a synthetic WhatsApp copy.
-- Blocked, needs you: WhatsApp is not installed on this Mac → no real-device test yet (T7.1 to T7.4). Cloud deploy needs your Cloudflare and Google login (T5.8). Signing and legal (T6.3).
+- Blocked, needs you: WhatsApp is not installed on this Mac → no real-device test yet (T7.1 to T7.4). Signing and legal before selling (T6.3).
 - Next step for you: install WhatsApp from the Mac App Store, link it to your phone, then follow T7.1 below.
 
 ## What works
@@ -107,7 +107,7 @@ After this, Claude Code will run `chatlens doctor` (names and counts only) and f
 2. He runs `chatlens account label <id> "Business"`.
 3. Tell Claude Code "done T7.4" with the doctor output (counts only).
 
-### T5.8: Deploy the remote connector (only if you want claude.ai web/phone, ChatGPT, Grok)
+### T5.8: Deploy the remote connector: DONE 30 Nov 2026 (https://chatlens.chatlens-cloud.workers.dev). Kept below for a fresh account.
 1. Decide if you want remote access at all. Everything on the Mac works without it.
 2. In Terminal: `cd cloud && npx wrangler login` → log in to Cloudflare → Allow.
 3. https://console.cloud.google.com/apis/credentials → Create credentials → OAuth client ID → Web application → redirect URI `https://chatlens-cloud.<your-subdomain>.workers.dev/auth/google/callback` → copy the Client ID and secret.

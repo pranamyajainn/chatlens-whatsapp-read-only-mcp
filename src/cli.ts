@@ -30,7 +30,7 @@ const USAGE = `chatlens ${VERSION}: read-only access to the WhatsApp chats you a
   chatlens connect [agent|--all] [--profile p] [--print]
   chatlens disconnect [agent|--all]
   chatlens service install|uninstall|status
-  chatlens remote pair --url <cloud> | enable | disable | status | unpair
+  chatlens remote pair [--url <cloud>] | enable | disable | status | unpair
   chatlens uninstall [--keep-archive]`;
 
 export interface Args {

@@ -12,6 +12,9 @@ import { agentStatus, installAgent, REMOTE_LABEL, uninstallAgent } from "./servi
 import { runTool } from "./tools";
 import { VERSION } from "./version";
 
+/** The hosted ChatLens Cloud (free Cloudflare workers.dev link). Override with --url or CHATLENS_CLOUD_URL. */
+export const DEFAULT_CLOUD_URL = "https://chatlens.chatlens-cloud.workers.dev";
+
 const KC = ["-s", "chatlens-device-token", "-a", "chatlens"];
 const tokenFile = () => join(chatlensDir(), "device-token");
 const useKeychain = () => process.platform === "darwin" && !process.env.CHATLENS_NO_KEYCHAIN;
@@ -52,7 +55,9 @@ export async function pair(rawUrl: string, name = hostname().replace(/\.local$/,
   const r = await fetch(`${url}/api/pair/start`, { method: "POST", body: JSON.stringify({ device_id: deviceId, name: name.slice(0, 60), token_hash: tokenHash }) });
   if (!r.ok) throw new Error(`Pairing failed: ${r.status} ${await r.text()}`);
   const { code, dashboard_url } = (await r.json()) as { code: string; dashboard_url: string };
-  console.log(`Open ${dashboard_url}, sign in, and enter this code:\n\n    ${code.slice(0, 4)}-${code.slice(4)}\n\nWaiting (the code works for 10 minutes) ...`);
+  console.log(
+    `Open ${dashboard_url}, sign in (or create an account), and enter this code:\n\n    ${code.slice(0, 4)}-${code.slice(4)}\n\nWaiting (the code works for 10 minutes) ...`,
+  );
   const until = Date.now() + (opts.timeoutMs ?? 600_000);
   while (Date.now() < until) {
     await Bun.sleep(opts.pollMs ?? 2000);
@@ -172,8 +177,7 @@ export async function remoteCmd(sub: string | undefined, flags: Record<string, s
   const str = (k: string) => (typeof flags[k] === "string" ? (flags[k] as string) : undefined);
   switch (sub) {
     case "pair": {
-      const url = str("url") ?? loadConfig().remote.url ?? process.env.CHATLENS_CLOUD_URL;
-      if (!url) throw new Error("usage: chatlens remote pair --url https://<your ChatLens Cloud> [--name <this Mac>]");
+      const url = str("url") ?? loadConfig().remote.url ?? process.env.CHATLENS_CLOUD_URL ?? DEFAULT_CLOUD_URL;
       return pair(url, str("name"));
     }
     case "enable":

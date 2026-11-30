@@ -155,3 +155,8 @@ test("remote disable stops the connector and removes its launchd agent", async (
   await runRemote({ minBackoffMs: 10 });
   expect(relay.seen.auth).toHaveLength(0);
 });
+
+test("the hosted ChatLens Cloud link is the default for pairing", async () => {
+  const { DEFAULT_CLOUD_URL } = await import("../src/remote");
+  expect(checkUrl(DEFAULT_CLOUD_URL)).toBe("https://chatlens.chatlens-cloud.workers.dev");
+});

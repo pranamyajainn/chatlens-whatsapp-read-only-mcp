@@ -45,3 +45,6 @@ Claude Code: add new decisions at the bottom with date and reason. Pranamya can 
 - D26. Pairing: the Mac makes its own device token and sends only its hash; the server never sees the token during pairing.
 - D27. Remote rate limit: 120 tool calls per minute per connection, in memory in the user's Durable Object.
 - D28. Windsurf's old config path is print-only (Windsurf is now Devin Desktop; new path supported). opencode uses its V2 `mcp.servers` shape.
+- D29. (30 Nov) Cloud sign-in is email + password (PBKDF2, 10 wrong tries → 15-minute lock, 10 sign-ups per IP per hour), because Pranamya wants no setup on his side; Google sign-in needs a Google project. Google stays in the code and turns on when its secrets are added. No email verification or password reset yet (no email service).
+- D30. (30 Nov) Deployed at Pranamya's explicit request in chat (he signed in to Cloudflare himself): Worker "chatlens" on the free workers.dev link https://chatlens.chatlens-cloud.workers.dev. Wrangler's token has only Workers, KV and account-read scopes, stored encrypted with its key in the macOS Keychain.
+- D31. (30 Nov) The Mac app uses that link by default for `chatlens remote pair` (override with --url).

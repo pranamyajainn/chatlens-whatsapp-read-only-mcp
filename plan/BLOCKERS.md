@@ -14,7 +14,10 @@ Steps for Pranamya:
 After this, Claude Code will: <next action>
 ```
 
-## T5.8: Deploy ChatLens Cloud (remote connector)
+## T5.8: Deploy ChatLens Cloud (remote connector): RESOLVED 30 Nov 2026
+Resolved: Pranamya signed in to Cloudflare in the built-in browser; Claude Code deployed to https://chatlens.chatlens-cloud.workers.dev (free plan, no domain). Google sign-in was replaced by built-in email + password, so no Google client is needed.
+
+Original entry:
 Needed: your Cloudflare login, a Google sign-in client, and your yes to a test deploy.
 Why: the remote connector (claude.ai web/phone, ChatGPT, Grok, n8n cloud) must run on Cloudflare under your account. Built and tested locally; nothing is deployed.
 Steps for Pranamya:

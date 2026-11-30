@@ -288,3 +288,12 @@ $ bun run lint → Checked 71 files. No fixes applied. exit 0
 $ bun src/cli.ts doctor --fixture → doctor: all 14 checks passed, exit 0
 $ bun scripts/secret-scan.ts → 78 files clean
 $ read-only proof tests (no write tool, never opened for writing, byte-identical, allowlist on both fixtures, key tables, key store never opened, profile isolation, deny purge) → 9 pass, 0 fail
+
+## T5.8: Deployed ChatLens Cloud (2026-11-30)
+Built: email + password accounts in the Worker (no Google setup needed); deployed to Cloudflare free plan; Mac app defaults to the live link.
+Evidence:
+$ bun run test:remote → 19 passed (4 new: sign up/in, lockout, claude.ai sign-in tab returns to consent, delete frees email)
+$ npx wrangler deploy → https://chatlens.chatlens-cloud.workers.dev (Version 64b9183f-faf3-4c3b-a3ab-e3880cf4e885)
+Live checks (curl): /privacy 200; /.well-known/oauth-authorization-server has registration_endpoint + S256; /.well-known/oauth-protected-resource/mcp ok; POST /mcp without token → 401 with resource_metadata; /login shows email + password and "Create an account"; /login/dev → 404 (dev login off); bad device token → 401; /api/pair/start → 8-char code, status "pending".
+$ bun test → 72 pass, 0 fail; typecheck and lint clean
+Not done by Claude Code: creating an account on the live site (that is for Pranamya or customers).
