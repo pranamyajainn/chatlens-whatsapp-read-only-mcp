@@ -324,3 +324,11 @@ Fix: group senders showed as "Unknown". Cause → WhatsApp stores a blank contac
 Evidence:
 $ bun test → 80 pass, 0 fail; cloud tests → 21 pass; typecheck and lint clean
 $ archive counts before the fix (real Mac) → 5,631 of 5,645 group messages from others had a blank sender name
+
+## Fix: "Bad Gateway" in claude.ai after the Mac connector restarted (2026-11-30)
+Cause → when the Mac reconnects, the cloud closes the old socket, but a killed process never confirms the close, so the closed socket stays listed first. The cloud sent to it → "send() after close()" → 500 → claude.ai showed Bad Gateway. Fix → send only on the newest open socket; a failed send returns "just disconnected, try again". Deployed (version a6c277e3).
+Also: chat names match by words in ask mode (Mac side, ships with the next binary update); ask mode says "No chat matches".
+Evidence:
+$ cloud tests → 23 pass (new: reconnect case; closed-but-unconfirmed socket case, which failed with the exact production error before the fix)
+$ bun test → 80 pass; typecheck and lint clean
+Live: list_accounts through the claude.ai connector → answered by the Mac; read_chat on a not-yet-allowed group (by id) → "not shared yet" + approval link, no messages.
