@@ -200,6 +200,35 @@ function deepChecks(db: Database, schema: Schema, folder: string, add: (n: strin
   const escaped = names.filter((r) => /&(amp|lt|gt|quot|#\d+);/.test(r.name ?? "")).length;
   const phones = names.filter((r) => r.name && displayName(r.name) !== displayName(r.name, true) && /^\+\d/.test(displayName(r.name, true)!)).length;
   add("chat names (HTML-escaped / phone number used as name / empty)", true, `${escaped} / ${phones} / ${names.filter((r) => !r.name).length}`);
+  // Where group sender names can come from: counts of NULL / empty / set per source, and member JID kinds.
+  const gm = schema.columns.ZWAGROUPMEMBER!;
+  const pp = schema.columns.ZWAPROFILEPUSHNAME!;
+  const tri = (expr: string) => `sum(${expr} IS NULL)||'/'||sum(${expr} = '')||'/'||sum(coalesce(${expr}, '') != '')`;
+  const src = [
+    `sum(gm.ZMEMBERJID LIKE '%@lid')||'/'||sum(gm.ZMEMBERJID LIKE '%@s.whatsapp.net')||'/'||sum(gm.ZMEMBERJID IS NULL) jids`,
+    `${tri("gm.ZCONTACTNAME")} contact`,
+    gm.has("ZFIRSTNAME") ? `${tri("gm.ZFIRSTNAME")} first` : "'n/a' first",
+    schema.columns.ZWAMESSAGE!.has("ZPUSHNAME") ? `${tri("m.ZPUSHNAME")} push` : "'n/a' push",
+    pp.has("ZJID") && pp.has("ZPUSHNAME")
+      ? "sum(EXISTS (SELECT 1 FROM ZWAPROFILEPUSHNAME p WHERE p.ZJID = gm.ZMEMBERJID AND coalesce(p.ZPUSHNAME, '') != '')) profile"
+      : "'n/a' profile",
+  ].join(", ");
+  const g = db
+    .query<Record<string, string | number>, []>(
+      `SELECT count(*) n, ${src} FROM ZWAMESSAGE m LEFT JOIN ZWAGROUPMEMBER gm ON gm.Z_PK = m.ZGROUPMEMBER
+       WHERE m.ZISFROMME = 0 AND m.ZGROUPMEMBER IS NOT NULL`,
+    )
+    .get()!;
+  add("group messages from others: count; member jid lid/phone/none; contact, first, push name null/empty/set; profile name found", true,
+    `${g.n}; ${g.jids}; ${g.contact}; ${g.first}; ${g.push}; ${g.profile}`);
+  const ppKinds = pp.has("ZJID")
+    ? db.query<{ k: string; n: number }, []>(
+        "SELECT CASE WHEN ZJID LIKE '%@lid' THEN 'lid' WHEN ZJID LIKE '%@s.whatsapp.net' THEN 'phone' ELSE 'other' END k, count(*) n FROM ZWAPROFILEPUSHNAME GROUP BY k",
+      ).all()
+    : [];
+  add("profile name rows by jid kind", true, ppKinds.map((r) => `${r.k}: ${r.n}`).join("; ") || "none");
+  const lidCols = Object.entries(schema.columns).flatMap(([t, cols]) => [...cols].filter((c) => /LID/i.test(c)).map((c) => `${t}.${c}`));
+  add("columns with LID in the name (read tables)", true, lidCols.join(", ") || "none");
   add("own account id source", true, ownJid(folder) ? "OwnJabberID in preferences" : storeUuid(db) ? "Core Data store UUID" : "none (folder path)");
 }
 

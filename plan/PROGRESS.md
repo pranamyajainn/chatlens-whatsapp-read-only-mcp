@@ -317,3 +317,10 @@ $ chatlens status → 1/317 chats allowed, 5665 messages
 $ chatlens remote status → paired: yes (https://chatlens.chatlens-cloud.workers.dev, device 9a395d061f5199f9); enabled on this Mac: yes; connector process: installed and running
 Dashboard (metadata only): device online, remote on; connection "Claude" (all devices, all allowed chats); activity: list_chats → 1 chat (c9e04fdc5746), read_chat → 50 messages from c9e04fdc5746 only.
 Not yet: connecting Claude Code locally (`chatlens connect claude-code`).
+
+## Ask mode and group sender names (2026-11-30)
+Done: `chatlens access ask` → agents see all chat names (in the profile); reading a chat that is not allowed returns an approval link → the owner clicks Allow on the dashboard → the Mac allows the chat and syncs it. Off by default (allowlist). Deployed to the live cloud; this Mac is in ask mode.
+Fix: group senders showed as "Unknown". Cause → WhatsApp stores a blank contact name for non-contacts, and `??` only skips NULL, so the blank won over the profile name. Now blanks are skipped (source.ts) and `displayName("")` is null. Fixture member 3 now has a blank contact name (as real WhatsApp does), which made the existing "Teen" test fail before the fix.
+Evidence:
+$ bun test → 80 pass, 0 fail; cloud tests → 21 pass; typecheck and lint clean
+$ archive counts before the fix (real Mac) → 5,631 of 5,645 group messages from others had a blank sender name

@@ -81,6 +81,8 @@ test("display names: HTML entities decoded, phone numbers used as names masked",
   expect(displayName("Caf&#233; &#x1F600;")).toBe("Café 😀");
   expect(displayName("\u202a+91 00123 45678\u202c")).toBe("+91 00xxx xx678");
   expect(displayName("\u202a+91 00123 45678\u202c", true)).toBe("+910012345678");
+  expect(displayName("")).toBeNull(); // WhatsApp stores "" for non-contacts: callers must fall back
+  expect(displayName(" \u202a\u202c ")).toBeNull();
   expect(displayName("+260 00 1234567")).toBe("+26 00xxx xx567");
   expect(displayName("Team 2026")).toBe("Team 2026"); // not a number
   expect(displayName("12345")).toBe("12345"); // too short to be a phone number

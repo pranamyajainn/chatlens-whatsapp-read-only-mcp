@@ -254,7 +254,8 @@ export function readMessages(db: Database, schema: Schema, chatPk: number, since
       text: r.text,
       msgType: r.type ?? 0,
       senderJid: r.me === 1 ? null : (r.memberJid ?? r.fromJid),
-      senderName: r.me === 1 ? null : (r.memberName ?? r.firstName ?? r.profileName ?? r.push),
+      // WhatsApp stores "" (not NULL) as the contact name of non-contacts, so skip blanks, not just NULLs.
+      senderName: r.me === 1 ? null : ([r.memberName, r.firstName, r.profileName, r.push].find((s) => s?.trim()) ?? null),
       mediaPath: r.mpath,
       mediaTitle: r.mtitle,
       mediaSeconds: r.mdur,

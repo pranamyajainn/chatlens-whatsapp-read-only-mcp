@@ -66,7 +66,7 @@ function data(v: Variant) {
   const members = [
     { pk: 1, chat: 3, jid: n("11"), name: "Member One" },
     { pk: 2, chat: 3, jid: n("12"), name: "Member Two" },
-    { pk: 3, chat: 3, jid: n("13"), name: null },
+    { pk: 3, chat: 3, jid: n("13"), name: "" }, // WhatsApp stores a blank contact name for non-contacts
   ];
   const media = [
     { pk: 1, path: "Media/a/IMG-0001.jpg", title: null, size: 120_000, dur: null },

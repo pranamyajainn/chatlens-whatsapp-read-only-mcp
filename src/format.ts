@@ -37,7 +37,7 @@ export function displayName(raw: string | null, show = false): string | null {
     const d = s.replace(/\D/g, "");
     return show ? `+${d}` : maskDigits(d);
   }
-  return s;
+  return s || null; // blank → null, so callers fall back to "Unnamed group" / "Unknown"
 }
 
 /** One line, no control characters, no way to fake our delimiters, truncated at 2,000 characters. */
