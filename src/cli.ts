@@ -2,6 +2,7 @@
 import { Archive, matchChats, openArchives } from "./archive";
 import { readAudit } from "./audit";
 import { isPaused, loadConfig, saveConfig, setPaused, timezone } from "./config";
+import { connectCmd, disconnectCmd } from "./connect";
 import { doctor } from "./doctor";
 import { formatTime } from "./format";
 import { getToken, runStdio, serveHttp } from "./mcp";
@@ -230,6 +231,10 @@ export async function main(argv: string[]): Promise<number> {
     }
     case "profile":
       return profileCmd(sub, rest);
+    case "connect":
+      return connectCmd(sub, f);
+    case "disconnect":
+      return disconnectCmd(sub, f);
     case "activity": {
       const tz = timezone();
       for (const e of readAudit(Number(str(f.limit) ?? 50)))

@@ -141,3 +141,14 @@ Evidence:
  (pass) there is no write tool and no code path that drives the WhatsApp app  (exact 5-tool list, readOnlyHint, unknown "send_message" refused, no osascript/AppleScript/System Events/open -a/whatsapp:// in src)
 $ bun src/cli.ts doctor --fixture  → doctor: all 14 checks passed (now includes 3 MCP checks: exact read-only tool list, header on every result, hidden chats never in output)
 $ bun test → 49 pass, 0 fail; typecheck and lint clean
+
+## T3.1: connect / disconnect / --print (2026-11-30)
+Built: src/connect.ts: agent table, JSON and TOML (marked block) editing, timestamped backups, diff shown, idempotent, disconnect removes only ChatLens entries, refuses JSON-with-comments and hand-written entries, generic help for unknown agents.
+Evidence:
+$ bun test test/connect.test.ts
+ (pass) connect --all adds entries with backups, is idempotent, disconnect restores
+ (pass) one test per supported agent: connect writes the documented shape
+ (pass) --print shows the snippet without editing; missing agents are skipped
+ (pass) hand-written entries and JSON with comments are left alone
+ (pass) --profile is passed to the agent command
+$ bun test → 54 pass, 0 fail; typecheck and lint clean

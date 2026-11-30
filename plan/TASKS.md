@@ -32,7 +32,7 @@ Work in order unless a task is blocked. Each task lists its acceptance check.
 
 ## Phase 3: Connect every agent
 
-- [ ] T3.1 `chatlens connect` / `disconnect` / `--print`: backups, diff, idempotent. Accept: temp-HOME tests.
+- [x] T3.1 `chatlens connect` / `disconnect` / `--print`: backups, diff, idempotent. Accept: temp-HOME tests.
 - [ ] T3.2 Verified support for each agent in AGENT_SETUP.md section A. Unverifiable ones → `--print` only, noted in RESEARCH.md. Accept: one test per supported agent.
 
 ## Phase 4: Background service and install
