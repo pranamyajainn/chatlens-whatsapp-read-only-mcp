@@ -37,10 +37,10 @@ Work in order unless a task is blocked. Each task lists its acceptance check.
 
 ## Phase 4: Background service and install
 
-- [ ] T4.1 launchd sync service install, uninstall, status; lock file. Accept: plist generated and validated (`plutil -lint`); install and uninstall tested in a temp HOME.
-- [ ] T4.2 Single-binary builds (arm64, x64), install script, `chatlens uninstall`. Accept: built binary passes `doctor --fixture`.
-- [ ] T4.3 `chatlens setup` guided first run (opens the Full Disk Access pane, waits, verifies, lets the user pick chats, offers connect). Accept: tested with a simulated no-access state.
-- [ ] T4.4 Format-change handling: stop sync, keep archive, clear message. Accept: broken-fixture tests.
+- [x] T4.1 launchd sync service install, uninstall, status; lock file. Accept: plist generated and validated (`plutil -lint`); install and uninstall tested in a temp HOME.
+- [x] T4.2 Single-binary builds (arm64, x64), install script, `chatlens uninstall`. Accept: built binary passes `doctor --fixture`.
+- [x] T4.3 `chatlens setup` guided first run (opens the Full Disk Access pane, waits, verifies, lets the user pick chats, offers connect). Accept: tested with a simulated no-access state.
+- [x] T4.4 Format-change handling: stop sync, keep archive, clear message. Accept: broken-fixture tests.
 
 ## Phase 5: Remote connector (ChatLens Cloud, opt-in)
 

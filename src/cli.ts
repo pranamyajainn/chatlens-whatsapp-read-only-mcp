@@ -6,6 +6,8 @@ import { connectCmd, disconnectCmd } from "./connect";
 import { doctor } from "./doctor";
 import { formatTime } from "./format";
 import { getToken, runStdio, serveHttp } from "./mcp";
+import { serviceCmd } from "./service";
+import { setup, uninstall } from "./setup";
 import { STATUS_HELP, type SourceStatus } from "./source";
 import { type SyncResult, syncAll } from "./sync";
 import { VERSION } from "./version";
@@ -59,8 +61,9 @@ const str = (f: string | true | undefined) => (typeof f === "string" ? f : undef
 
 class CliError extends Error {}
 
-function printSync(results: SyncResult[]) {
+function printSync(results: SyncResult[], quiet = false) {
   for (const r of results) {
+    if (quiet && r.status === "ok" && !r.imported && !r.removed && !r.switchedFrom) continue;
     const where = r.folder ? r.folder.split("/").pop() : "";
     if (r.status === "ok")
       console.log(`sync ok  ${where}  account ${r.accountId}: ${r.chats} chats, ${r.imported} messages updated, ${r.removed} removed`);
@@ -149,9 +152,9 @@ export async function main(argv: string[]): Promise<number> {
     case "doctor":
       return (await doctor({ fixture: !!f.fixture })) ? 0 : 1;
     case "sync": {
-      if (!f.loop) return printSync(syncAll()) ? 0 : 1; // --once is the default; --loop keeps running
+      if (!f.loop) return printSync(syncAll(), !!f.quiet) ? 0 : 1; // --once is the default; --loop keeps running
       for (;;) {
-        printSync(syncAll());
+        printSync(syncAll(), !!f.quiet);
         await Bun.sleep(loadConfig().sync_interval_s * 1000);
       }
     }
@@ -231,6 +234,12 @@ export async function main(argv: string[]): Promise<number> {
     }
     case "profile":
       return profileCmd(sub, rest);
+    case "service":
+      return serviceCmd(sub);
+    case "setup":
+      return setup({ waitSeconds: Number(str(f.wait) ?? 300) });
+    case "uninstall":
+      return uninstall(!!f["keep-archive"]);
     case "connect":
       return connectCmd(sub, f);
     case "disconnect":

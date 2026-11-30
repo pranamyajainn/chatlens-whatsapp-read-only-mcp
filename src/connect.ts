@@ -85,11 +85,15 @@ export const AGENTS: Agent[] = [
   },
 ];
 
-/** The command agents should run. Compiled binary → itself; dev checkout → bun + this script. */
+/** How to run this chatlens: compiled binary → itself; dev checkout → bun + the cli script. */
+export function selfCommand(): string[] {
+  return Bun.main.startsWith("/$bunfs") ? [process.execPath] : [process.execPath, resolve(import.meta.dir, "cli.ts")];
+}
+
+/** The command agents should run. */
 export function chatlensCommand(profile?: string): { command: string; args: string[] } {
-  const compiled = Bun.main.startsWith("/$bunfs");
-  const extra = ["mcp", ...(profile ? ["--profile", profile] : [])];
-  return compiled ? { command: process.execPath, args: extra } : { command: process.execPath, args: [resolve(Bun.main), ...extra] };
+  const [command, ...pre] = selfCommand();
+  return { command: command!, args: [...pre, "mcp", ...(profile ? ["--profile", profile] : [])] };
 }
 
 const BEGIN = "# >>> chatlens (managed by `chatlens connect`; remove with `chatlens disconnect`)";
@@ -224,7 +228,7 @@ export function connectCmd(target: string | undefined, flags: Record<string, str
   if (flags.all) {
     const changes = AGENTS.filter(isInstalled).map((a) => connectAgent(a, profile));
     if (!changes.length) console.log(`No supported agents found.\n${genericHelp(profile)}`);
-    changes.forEach(printChange);
+    for (const c of changes) printChange(c);
     return changes.some((c) => c.outcome === "error") ? 1 : 0;
   }
   if (!name) {
@@ -250,6 +254,6 @@ export function connectCmd(target: string | undefined, flags: Record<string, str
 export function disconnectCmd(target: string | undefined, flags: Record<string, string | true>): number {
   const list = flags.all ? AGENTS.filter((a) => a.verified) : AGENTS.filter((a) => a.id === target);
   if (!list.length) throw new Error("usage: chatlens disconnect <agent>|--all");
-  list.map(disconnectAgent).forEach(printChange);
+  for (const a of list) printChange(disconnectAgent(a));
   return 0;
 }

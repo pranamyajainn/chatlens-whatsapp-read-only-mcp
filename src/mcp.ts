@@ -1,6 +1,6 @@
 // MCP transports: stdio (default for local agents) and Streamable HTTP on 127.0.0.1 with a bearer token.
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -46,7 +46,10 @@ export function getToken(create = true): string | null {
   if (useKeychain()) {
     const r = Bun.spawnSync(["/usr/bin/security", "find-generic-password", ...KC, "-w"], { stderr: "ignore" });
     if (r.exitCode === 0) return r.stdout.toString().trim();
-  } else if (existsSync(tokenFile())) return readFileSync(tokenFile(), "utf8").trim();
+  } else if (existsSync(tokenFile())) {
+    const t = readFileSync(tokenFile(), "utf8").trim();
+    if (t.length >= 32) return t;
+  }
   if (!create) return null;
   const token = randomBytes(32).toString("base64url");
   // shortcut: the token is briefly visible in this user's process list; `security` has no stdin mode for -w.
@@ -57,7 +60,7 @@ export function getToken(create = true): string | null {
 
 export function deleteToken() {
   if (useKeychain()) Bun.spawnSync(["/usr/bin/security", "delete-generic-password", ...KC], { stderr: "ignore" });
-  writePrivate(tokenFile(), "");
+  rmSync(tokenFile(), { force: true });
 }
 
 const LOOPBACK = "127.0.0.1";
@@ -82,7 +85,7 @@ export function serveHttp(opts: { host?: string; port: number; token: string; pr
       if (!["127.0.0.1", "localhost"].includes(host)) return new Response("forbidden host", { status: 403 });
       if (url.pathname !== "/mcp") return new Response("not found", { status: 404 });
       const auth = req.headers.get("authorization") ?? "";
-      if (!auth.startsWith("Bearer ") || !sameSecret(auth.slice(7), opts.token))
+      if (opts.token.length < 32 || !auth.startsWith("Bearer ") || !sameSecret(auth.slice(7), opts.token))
         return new Response("unauthorized", { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="chatlens"' } });
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       const mcp = createMcpServer({ transport: "http", profile: opts.profile, account: opts.account });

@@ -152,3 +152,30 @@ $ bun test test/connect.test.ts
  (pass) hand-written entries and JSON with comments are left alone
  (pass) --profile is passed to the agent command
 $ bun test → 54 pass, 0 fail; typecheck and lint clean
+
+## T4.1: launchd sync service + lock file (2026-11-30)
+Built: src/service.ts: ~/Library/LaunchAgents/ai.sahajta.chatlens.sync.plist runs `chatlens sync --once --quiet` every sync_interval_s (60), validated with plutil -lint, loaded with launchctl bootstrap (skipped in tests); status; uninstall. Lock file from T1.5 (O_EXCL + pid, stale lock taken over).
+Evidence:
+$ bun test test/service.test.ts
+ (pass) service install writes a valid launchd plist; status; uninstall
+ (pass) lock file: a running sync blocks a second one; a stale lock is taken over
+
+## T4.2: Single-binary builds, install script, uninstall (2026-11-30)
+Built: scripts/build.ts (bun build --compile, darwin arm64 + x64), install.sh (copies to ~/.local/bin, runs setup), `chatlens uninstall [--keep-archive]`.
+Evidence:
+$ bun run build → dist/chatlens-darwin-arm64: Mach-O 64-bit executable arm64; dist/chatlens-darwin-x64: Mach-O 64-bit executable x86_64
+$ dist/chatlens-darwin-arm64 doctor --fixture → doctor: all 14 checks passed
+ (pass) built binaries pass doctor --fixture; install script; uninstall  (arm64 native, x64 under Rosetta)
+ (pass) uninstall removes service, agent entries and data; --keep-archive keeps archives
+
+## T4.3: chatlens setup (2026-11-30)
+Built: src/setup.ts: checks Full Disk Access, opens the FDA settings pane, waits and re-checks, finds WhatsApp, numbered chat picker, offers connect and service.
+Evidence:
+ (pass) setup with no Full Disk Access shows the fix, opens the pane, waits, then fails clearly
+ (pass) setup continues once access is granted, lets the user pick chats
+
+## T4.4: Format-change handling (2026-11-30)
+Evidence:
+ (pass) format change: sync stops, archive is kept, status and message are clear  (not_sqlite → unreadable_format, missing column → schema_changed; archive message count unchanged; list_accounts shows the status; archive still readable)
+Also fixed: an empty token file can never authorize HTTP (token must be 32+ chars; uninstall deletes the file).
+$ bun test → 61 pass, 0 fail; typecheck and lint clean
