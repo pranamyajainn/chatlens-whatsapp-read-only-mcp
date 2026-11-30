@@ -274,7 +274,7 @@ test("deny purges content: denied text is absent from the raw archive bytes", ()
 test("key and session tables are never read or copied", () => {
   makeFixture(home());
   const id = syncAll()[0]!.accountId!;
-  allowAll(id, ["Client Alpha", "Vendor Gamma", "Project Delta Group", "Festive Offers List"]);
+  allowAll(id, ["Client Alpha", "Vendor Gamma", "Project Delta Group", "Festive & Offers List"]);
   syncAll();
   const ar = new Archive(id);
   const tables = ar.db.query<{ name: string }, []>("SELECT name FROM sqlite_master").all().map((r) => r.name);

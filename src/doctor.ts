@@ -3,15 +3,16 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Database } from "bun:sqlite";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Archive, openArchives } from "./archive";
 import { isPaused, loadConfig, saveConfig } from "./config";
 import { FIXTURE_NOW, KEY_TABLES, MARKERS, makeFixture } from "./fixture";
-import { UNTRUSTED_HEADER } from "./format";
+import { displayName, UNTRUSTED_HEADER } from "./format";
 import { createMcpServer } from "./mcp";
 import { archivePath } from "./paths";
-import { findSources, READ_TABLES, readSchema, STATUS_HELP, withSnapshot } from "./source";
+import { findSources, ownJid, READ_TABLES, readSchema, type Schema, STATUS_HELP, storeUuid, withSnapshot } from "./source";
 import { syncAll } from "./sync";
 import { LOCAL_TOOL_NAMES } from "./tool-defs";
 
@@ -166,16 +167,54 @@ async function fixtureDoctor(): Promise<Check[]> {
   return checks;
 }
 
-function realDoctor(): Check[] {
+/** Counts that settle what public sources disagree on (docs/RESEARCH.md §4). Numbers only, never names or text. */
+function deepChecks(db: Database, schema: Schema, folder: string, add: (n: string, ok: boolean, i?: string) => void) {
+  const mi = schema.columns.ZWAMEDIAITEM!;
+  const has = (c: string) => mi.has(c);
+  const media = [
+    has("ZLATITUDE") ? "sum(coalesce(mi.ZLATITUDE, 0) != 0) loc" : "0 loc",
+    has("ZVCARDSTRING") ? "sum(mi.ZVCARDSTRING IS NOT NULL) vcard" : "0 vcard",
+    has("ZMOVIEDURATION") ? "sum(coalesce(mi.ZMOVIEDURATION, 0) > 0) dur" : "0 dur",
+  ].join(", ");
+  type T = { t: number | null; n: number; txt: number; med: number; loc: number; vcard: number; dur: number };
+  const rows = db
+    .query<T, []>(
+      `SELECT m.ZMESSAGETYPE t, count(*) n, sum(m.ZTEXT IS NOT NULL) txt, sum(m.ZMEDIAITEM IS NOT NULL) med, ${media}
+       FROM ZWAMESSAGE m LEFT JOIN ZWAMEDIAITEM mi ON mi.Z_PK = m.ZMEDIAITEM GROUP BY m.ZMESSAGETYPE ORDER BY n DESC`,
+    )
+    .all();
+  add("message types (type: count, with text, with media, location, contact card, duration)", true,
+    rows.map((r) => `${r.t}: ${r.n}/${r.txt}/${r.med}/${r.loc}/${r.vcard}/${r.dur}`).join("; "));
+  const kinds = db
+    .query<{ t: number | null; k: string; n: number }, []>(
+      `SELECT ZSESSIONTYPE t, CASE WHEN ZCONTACTJID = 'status@broadcast' THEN 'status' WHEN ZCONTACTJID LIKE '%@g.us' THEN 'group'
+         WHEN ZCONTACTJID LIKE '%@broadcast' THEN 'broadcast' WHEN ZCONTACTJID LIKE '%@newsletter' THEN 'channel'
+         WHEN ZCONTACTJID LIKE '%@lid' THEN 'lid' WHEN ZCONTACTJID LIKE '%@s.whatsapp.net' THEN 'phone' ELSE 'other' END k, count(*) n
+       FROM ZWACHATSESSION GROUP BY t, k ORDER BY t, k`,
+    )
+    .all();
+  add("chat session types (ZSESSIONTYPE/JID kind: count)", true, kinds.map((r) => `${r.t}/${r.k}: ${r.n}`).join("; "));
+  if (schema.columns.ZWAMESSAGE!.has("ZPARENTMESSAGE"))
+    add("replies (ZPARENTMESSAGE set)", true, String(db.query<{ n: number }, []>("SELECT count(*) n FROM ZWAMESSAGE WHERE ZPARENTMESSAGE IS NOT NULL").get()!.n));
+  const names = db.query<{ name: string | null }, []>("SELECT ZPARTNERNAME name FROM ZWACHATSESSION").all();
+  const escaped = names.filter((r) => /&(amp|lt|gt|quot|#\d+);/.test(r.name ?? "")).length;
+  const phones = names.filter((r) => r.name && displayName(r.name) !== displayName(r.name, true) && /^\+\d/.test(displayName(r.name, true)!)).length;
+  add("chat names (HTML-escaped / phone number used as name / empty)", true, `${escaped} / ${phones} / ${names.filter((r) => !r.name).length}`);
+  add("own account id source", true, ownJid(folder) ? "OwnJabberID in preferences" : storeUuid(db) ? "Core Data store UUID" : "none (folder path)");
+}
+
+function realDoctor(deep = false): Check[] {
   const checks: Check[] = [];
   const add = (name: string, ok: boolean, info?: string) => checks.push({ name, ok, info });
   add("paused", true, isPaused() ? "yes (chatlens resume to turn back on)" : "no");
   const sources = findSources();
   if (!sources.length) add("WhatsApp data folder", false, STATUS_HELP.not_found);
+  const anyOk = sources.some((x) => x.status === "ok");
   for (const s of sources) {
     const name = s.folder.split("/").pop();
     if (s.status !== "ok") {
-      add(`source ${name}`, false, `${s.status}: ${STATUS_HELP[s.status]}`);
+      // An extra, unused WhatsApp folder (for example the Business one with no account) is not a failure.
+      add(`source ${name}`, anyOk && s.status === "not_linked", `${s.status}: ${STATUS_HELP[s.status]}`);
       continue;
     }
     add(`source ${name}`, true, `message db: ${s.dbPath!.split("/").pop()}`);
@@ -188,6 +227,7 @@ function realDoctor(): Check[] {
       if (!schema.missing.length) {
         const n = (t: string) => db.query<{ n: number }, []>(`SELECT count(*) n FROM ${t}`).get()!.n;
         add("row counts", true, `${n("ZWACHATSESSION")} chats, ${n("ZWAMESSAGE")} messages, ${n("ZWAGROUPMEMBER")} group members, ${n("ZWAMEDIAITEM")} media items`);
+        if (deep) deepChecks(db, schema, s.folder, add);
       }
     });
   }
@@ -201,8 +241,8 @@ function realDoctor(): Check[] {
   return checks;
 }
 
-export async function doctor(opts: { fixture: boolean }): Promise<boolean> {
-  const checks = opts.fixture ? await fixtureDoctor() : realDoctor();
+export async function doctor(opts: { fixture: boolean; deep?: boolean }): Promise<boolean> {
+  const checks = opts.fixture ? await fixtureDoctor() : realDoctor(opts.deep);
   for (const c of checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.name}${c.info ? `  (${c.info})` : ""}`);
   const failed = checks.filter((c) => !c.ok).length;
   console.log(failed ? `doctor: ${failed} of ${checks.length} checks failed` : `doctor: all ${checks.length} checks passed`);

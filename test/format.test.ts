@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { MessageRow } from "../src/archive";
-import { BEGIN, capLines, cleanText, END, formatMessage, formatTime, MAX_TEXT, maskNumber, wrap } from "../src/format";
+import { BEGIN, capLines, cleanText, displayName, END, formatMessage, formatTime, MAX_TEXT, maskNumber, wrap } from "../src/format";
 import { parseTime } from "../src/tools";
 
 const msg = (o: Partial<MessageRow>): MessageRow => ({
@@ -74,4 +74,15 @@ test("time parsing", () => {
   expect(parseTime("2026-11-30T14:00+05:30", "since")).toBe(Date.parse("2026-11-30T08:30:00Z"));
   expect(() => parseTime("yesterday-ish", "since")).toThrow();
   delete process.env.CHATLENS_NOW;
+});
+
+test("display names: HTML entities decoded, phone numbers used as names masked", () => {
+  expect(displayName("Acme &amp; Co &lt;&gt; Sahajta")).toBe("Acme & Co <> Sahajta");
+  expect(displayName("Caf&#233; &#x1F600;")).toBe("Café 😀");
+  expect(displayName("\u202a+91 00123 45678\u202c")).toBe("+91 00xxx xx678");
+  expect(displayName("\u202a+91 00123 45678\u202c", true)).toBe("+910012345678");
+  expect(displayName("+260 00 1234567")).toBe("+26 00xxx xx567");
+  expect(displayName("Team 2026")).toBe("Team 2026"); // not a number
+  expect(displayName("12345")).toBe("12345"); // too short to be a phone number
+  expect(displayName(null)).toBeNull();
 });

@@ -2,7 +2,7 @@ import { closeSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Archive } from "./archive";
 import { type Config, ensureDir, isPaused, loadConfig, saveConfig } from "./config";
-import { maskNumber } from "./format";
+import { displayName, maskNumber } from "./format";
 import { chatlensDir, msToCoreData, now, sha256 } from "./paths";
 import {
   accountTypeOf,
@@ -85,7 +85,7 @@ function markStatus(accountId: string | undefined, status: string) {
 }
 
 const chatName = (c: SrcChat, cfg: Config) =>
-  c.name ??
+  displayName(c.name, cfg.show_numbers) ??
   (c.type === "status" ? "Status updates" : c.type === "group" ? "Unnamed group" : maskNumber(c.jid, cfg.show_numbers) || "Unknown");
 
 function importChat(ar: Archive, cfg: Config, rows: SrcMessage[], chatId: string, chatDisplayName: string | null, sinceMs: number) {
@@ -110,7 +110,7 @@ function importChat(ar: Archive, cfg: Config, rows: SrcMessage[], chatId: string
         chatId,
         m.sentAt,
         m.fromMe ? 1 : 0,
-        m.fromMe ? null : (m.senderName ?? chatDisplayName),
+        m.fromMe ? null : (displayName(m.senderName, cfg.show_numbers) ?? chatDisplayName),
         m.senderJid ? maskNumber(m.senderJid, cfg.show_numbers) : null,
         deleted ? null : m.text,
         MEDIA[m.msgType] ?? null,

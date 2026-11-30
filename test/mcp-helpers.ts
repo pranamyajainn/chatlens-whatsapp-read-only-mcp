@@ -26,7 +26,7 @@ export function setup(variant: Variant = "personal") {
     alpha: byName("Client Alpha").chat_id,
     group: byName("Project Delta Group").chat_id,
     vendor: byName("Vendor Gamma").chat_id,
-    broadcast: byName("Festive Offers List").chat_id,
+    broadcast: byName("Festive & Offers List").chat_id,
   };
   const hidden = ar.chats().filter((c) => !c.allowed);
   ar.close();

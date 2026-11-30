@@ -16,7 +16,7 @@ import { VERSION } from "./version";
 const USAGE = `chatlens ${VERSION}: read-only access to the WhatsApp chats you allow
 
   chatlens setup                     guided first run
-  chatlens doctor [--fixture]        health check (counts and schema only)
+  chatlens doctor [--fixture|--deep] health check (counts and schema only)
   chatlens status
   chatlens chats [--all]             list chats with allowed flag (local display)
   chatlens allow <chat...> | deny <chat...>   [--account <id|label>]
@@ -154,7 +154,7 @@ export async function main(argv: string[]): Promise<number> {
       console.log(VERSION);
       return 0;
     case "doctor":
-      return (await doctor({ fixture: !!f.fixture })) ? 0 : 1;
+      return (await doctor({ fixture: !!f.fixture, deep: !!f.deep })) ? 0 : 1;
     case "sync": {
       if (!f.loop) return printSync(syncAll(), !!f.quiet) ? 0 : 1; // --once is the default; --loop keeps running
       for (;;) {

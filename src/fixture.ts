@@ -58,9 +58,9 @@ function data(v: Variant) {
     { pk: 1, jid: n("01"), name: `${p}Client Alpha`, type: 0 },
     { pk: 2, jid: n("02"), name: `${p}Vendor Gamma`, type: 0 },
     { pk: 3, jid: `12036300000000000${v === "business" ? "2" : "1"}@g.us`, name: `${p}Project Delta Group`, type: 1 },
-    { pk: 4, jid: `170000000${v === "business" ? "2" : "1"}@broadcast`, name: `${p}Festive Offers List`, type: 2 },
+    { pk: 4, jid: `170000000${v === "business" ? "2" : "1"}@broadcast`, name: `${p}Festive &amp; Offers List`, type: 2 }, // WhatsApp stores names HTML-escaped
     { pk: 5, jid: "status@broadcast", name: null, type: 3 },
-    { pk: 6, jid: n("03"), name: null, type: 0 },
+    { pk: 6, jid: n("03"), name: `\u202a+91 00000 00${v === "business" ? "2" : "1"}03\u202c`, type: 0 }, // unsaved contact: WhatsApp uses the number as the name
   ];
   const members = [
     { pk: 1, chat: 3, jid: n("11"), name: "Member One" },

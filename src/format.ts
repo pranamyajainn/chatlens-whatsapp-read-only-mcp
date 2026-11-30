@@ -15,7 +15,29 @@ export function maskNumber(jid: string, show = false): string {
   if (server && server !== "s.whatsapp.net" && server !== "c.us") return "";
   const d = user.replace(/\D/g, "");
   if (d.length < 7) return "";
-  return show ? `+${d}` : `+${d.slice(0, 2)} ${d.slice(2, 4)}xxx xx${d.slice(-3)}`;
+  return show ? `+${d}` : maskDigits(d);
+}
+
+const maskDigits = (d: string) => `+${d.slice(0, 2)} ${d.slice(2, 4)}xxx xx${d.slice(-3)}`;
+const BIDI = /[‎‏‪-‮⁦-⁩]/g;
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/** WhatsApp stores some names HTML-escaped, and uses the formatted phone number as the name of unsaved contacts. */
+export function displayName(raw: string | null, show = false): string | null {
+  if (raw == null) return null;
+  const s = raw
+    .replace(BIDI, "")
+    .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|amp|lt|gt|quot|apos);/gi, (m, e: string) => {
+      if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? m;
+      const code = e[1]!.toLowerCase() === "x" ? Number.parseInt(e.slice(2), 16) : Number(e.slice(1));
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    })
+    .trim();
+  if (/^\+?[\d\s().-]+$/.test(s) && (s.match(/\d/g)?.length ?? 0) >= 7) {
+    const d = s.replace(/\D/g, "");
+    return show ? `+${d}` : maskDigits(d);
+  }
+  return s;
 }
 
 /** One line, no control characters, no way to fake our delimiters, truncated at 2,000 characters. */
