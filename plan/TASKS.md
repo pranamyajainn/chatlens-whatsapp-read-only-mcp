@@ -11,14 +11,14 @@ Work in order unless a task is blocked. Each task lists its acceptance check.
 
 ## Phase 1: Reader and archive
 
-- [ ] T1.1 Find sources (`group.net.whatsapp.*.shared`), detect the message DB, clear statuses for not_found, not_linked, no_disk_access, unreadable_format, schema_changed. Accept: a test per status.
-- [ ] T1.2 Snapshot read (DB + wal + shm → 0700 temp, read-only, always deleted). Accept: source byte-identical + same mtime; WAL-only rows found.
-- [ ] T1.3 Schema fingerprint + mapping to the archive model; Core Data dates → UTC. Accept: unit tests.
-- [ ] T1.4 Account identity (hash), type (personal, business, unknown), label, switch detection → separate archives. Accept: account-switch fixture test.
-- [ ] T1.5 Archive DB per account (0700/0600), FTS5, incremental sync, deletion mirroring, keep_history option. Accept: tests.
-- [ ] T1.6 Allowlist: metadata for all chats, messages only for allowed; deny purges + VACUUM. Accept: denied text absent from raw archive bytes.
-- [ ] T1.7 Key tables never read or copied. Accept: security test #8.
-- [ ] T1.8 CLI: doctor, status, chats, allow, deny, account, sync. Accept: `chatlens doctor --fixture` passes and prints no content.
+- [x] T1.1 Find sources (`group.net.whatsapp.*.shared`), detect the message DB, clear statuses for not_found, not_linked, no_disk_access, unreadable_format, schema_changed. Accept: a test per status.
+- [x] T1.2 Snapshot read (DB + wal + shm → 0700 temp, read-only, always deleted). Accept: source byte-identical + same mtime; WAL-only rows found.
+- [x] T1.3 Schema fingerprint + mapping to the archive model; Core Data dates → UTC. Accept: unit tests.
+- [x] T1.4 Account identity (hash), type (personal, business, unknown), label, switch detection → separate archives. Accept: account-switch fixture test.
+- [x] T1.5 Archive DB per account (0700/0600), FTS5, incremental sync, deletion mirroring, keep_history option. Accept: tests.
+- [x] T1.6 Allowlist: metadata for all chats, messages only for allowed; deny purges + VACUUM. Accept: denied text absent from raw archive bytes.
+- [x] T1.7 Key tables never read or copied. Accept: security test #8.
+- [x] T1.8 CLI: doctor, status, chats, allow, deny, account, sync. Accept: `chatlens doctor --fixture` passes and prints no content.
 
 ## Phase 2: MCP server
 

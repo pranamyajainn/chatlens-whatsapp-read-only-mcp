@@ -1,0 +1,59 @@
+import { afterEach, expect, test } from "bun:test";
+import { MARKERS, makeFixture } from "../src/fixture";
+import { tempHome } from "./helpers";
+
+const CLI = `${import.meta.dir}/../src/cli.ts`;
+let cleanup = () => {};
+afterEach(() => cleanup());
+
+export function run(args: string[], env: Record<string, string> = {}) {
+  const r = Bun.spawnSync(["bun", CLI, ...args], { env: { ...process.env, ...env } });
+  return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+}
+
+test("doctor --fixture passes and prints no content", () => {
+  const r = run(["doctor", "--fixture"]);
+  expect(r.err).toBe("");
+  expect(r.code).toBe(0);
+  expect(r.out).toContain("doctor: all");
+  // security test #15: no message text or names in doctor output
+  for (const s of [MARKERS.walOnly, MARKERS.denied, MARKERS.injection, MARKERS.hindi, "Client Alpha", "Vendor Gamma", "Member One", "910000000", "lorem"])
+    expect(r.out).not.toContain(s);
+});
+
+test("sync, chats, allow, deny, account, status, pause", () => {
+  const h = tempHome();
+  cleanup = h.cleanup;
+  makeFixture(h.dir);
+  expect(run(["sync", "--once"]).out).toContain("sync ok");
+  const chats = run(["chats"]).out;
+  expect(chats).toContain("Client Alpha");
+  expect(chats).not.toContain("Festive Offers List"); // broadcast only with --all
+  expect(run(["chats", "--all"]).out).toContain("Festive Offers List");
+  const allow = run(["allow", "client alpha"]);
+  expect(allow.out).toContain("allowed:");
+  expect(allow.out).toMatch(/sync ok .* [1-9]\d* messages updated/);
+  expect(run(["chats"]).out).toMatch(/\[allowed\].*Client Alpha/);
+  expect(run(["allow", "nope-no-such-chat"]).code).toBe(1);
+  expect(run(["deny", "Client Alpha"]).out).toContain("denied");
+  const id = run(["account", "list"]).out.split(" ")[0]!;
+  expect(run(["account", "label", id, "Sahajta", "Personal"]).out).toContain("labelled");
+  expect(run(["status"]).out).toContain('"Sahajta Personal"');
+  expect(run(["pause"]).code).toBe(0);
+  expect(run(["sync"]).out).toContain("paused");
+  expect(run(["resume"]).code).toBe(0);
+  expect(run(["sync"]).out).toContain("sync ok");
+});
+
+test("real doctor reports a clear status and no content", () => {
+  const h = tempHome();
+  cleanup = h.cleanup;
+  makeFixture(h.dir, { broken: "not_sqlite" });
+  const r = run(["doctor"]);
+  expect(r.code).toBe(1);
+  expect(r.out).toContain("unreadable_format");
+  makeFixture(h.dir);
+  const ok = run(["doctor"]);
+  expect(ok.out).toContain("row counts");
+  expect(ok.out).not.toContain("Client Alpha");
+});

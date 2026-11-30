@@ -1,0 +1,168 @@
+// Health check. Prints counts, statuses and schema only — never chat names or message text.
+import { createHash } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Archive, openArchives } from "./archive";
+import { isPaused, loadConfig, saveConfig } from "./config";
+import { FIXTURE_NOW, KEY_TABLES, MARKERS, makeFixture } from "./fixture";
+import { archivePath } from "./paths";
+import { findSources, READ_TABLES, readSchema, STATUS_HELP, withSnapshot } from "./source";
+import { syncAll } from "./sync";
+
+type Check = { name: string; ok: boolean; info?: string };
+
+/** Extra checks registered by later layers (MCP tools), run on the fixture. */
+export const fixtureChecks: Array<() => Promise<Check[]>> = [];
+
+const fileState = (p: string) => `${createHash("sha256").update(readFileSync(p)).digest("hex")}@${statSync(p).mtimeMs}`;
+const folderState = (folder: string) =>
+  readdirSync(folder, { recursive: true })
+    .map(String)
+    .filter((f) => statSync(join(folder, f)).isFile())
+    .sort()
+    .map((f) => `${f}=${fileState(join(folder, f))}`)
+    .join("\n");
+
+function withTempHome<T>(fn: (home: string) => T): T {
+  const saved = { HOME: process.env.HOME, CHATLENS_HOME: process.env.CHATLENS_HOME, CHATLENS_NOW: process.env.CHATLENS_NOW };
+  const home = mkdtempSync(join(tmpdir(), "chatlens-doctor-"));
+  process.env.HOME = home;
+  delete process.env.CHATLENS_HOME;
+  process.env.CHATLENS_NOW = FIXTURE_NOW;
+  const restore = () => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    Bun.spawnSync(["chmod", "-R", "u+rwx", home]);
+    rmSync(home, { recursive: true, force: true });
+  };
+  try {
+    const r = fn(home);
+    if (r instanceof Promise) return r.finally(restore) as T;
+    restore();
+    return r;
+  } catch (e) {
+    restore();
+    throw e;
+  }
+}
+
+async function fixtureDoctor(): Promise<Check[]> {
+  const checks: Check[] = [];
+  const add = (name: string, ok: boolean, info?: string) => checks.push({ name, ok, info });
+
+  await withTempHome(async (home) => {
+    const personal = makeFixture(home, { variant: "personal" });
+    const business = makeFixture(home, { variant: "business" });
+    const before = folderState(personal.folder) + folderState(business.folder);
+    const cfg = loadConfig();
+    saveConfig({ ...cfg, timezone: "Asia/Kolkata" });
+
+    const sources = findSources();
+    add("sources found", sources.length === 2 && sources.every((s) => s.status === "ok"), `${sources.length} sources, all ok`);
+    const schemas = sources.map((s) => withSnapshot(s.dbPath!, readSchema));
+    add("schema has required columns", schemas.every((s) => !s.missing.length), `fingerprint ${schemas[0]?.fingerprint}`);
+
+    const first = syncAll();
+    add("first sync", first.every((r) => r.status === "ok" && r.accountId), `${first.length} accounts`);
+    for (const ar of openArchives()) {
+      for (const c of ar.chats()) if (c.type !== "status") ar.setAllowed(c.chat_id, true);
+      ar.close();
+    }
+    const second = syncAll();
+    const imported = second.reduce((n, r) => n + (r.imported ?? 0), 0);
+    add("sync imports allowed chats", imported > 0, `${imported} messages imported`);
+
+    const ids = second.map((r) => r.accountId!);
+    const perms = ids.every(
+      (id) => (statSync(join(archivePath(id), "..")).mode & 0o777) === 0o700 && (statSync(archivePath(id)).mode & 0o777) === 0o600,
+    );
+    add("archive permissions 0700/0600", perms);
+
+    let walRows = 0;
+    let keyHits = 0;
+    let counts = { chats: 0, allowed: 0, messages: 0 };
+    for (const id of ids) {
+      const ar = new Archive(id);
+      walRows += ar.db.query<{ n: number }, [string]>("SELECT count(*) n FROM messages WHERE text LIKE ?").get(`${MARKERS.walOnly}%`)!.n;
+      const c = ar.counts();
+      counts = { chats: counts.chats + c.chats, allowed: counts.allowed + c.allowed, messages: counts.messages + c.messages };
+      const tables = ar.db.query<{ name: string }, []>("SELECT name FROM sqlite_master").all().map((r) => r.name);
+      keyHits += tables.filter((t) => KEY_TABLES.includes(t)).length;
+      ar.close();
+      if (readFileSync(archivePath(id)).includes(Buffer.from(MARKERS.key))) keyHits++;
+    }
+    add("rows only in the -wal file were read", walRows >= 2, `${walRows} WAL-only rows`);
+    add("archive counts", counts.messages > 0, `${counts.chats} chats, ${counts.allowed} allowed, ${counts.messages} messages`);
+    add("no key or session data in archives", keyHits === 0);
+
+    // Deny purges content from the raw file.
+    const ar = new Archive(ids[0]!);
+    const vendor = ar.chats().find((c) => c.source_pk === 2)!;
+    ar.setAllowed(vendor.chat_id, false);
+    ar.close();
+    add("deny purges message text from the archive file", !readFileSync(archivePath(ids[0]!)).includes(Buffer.from(MARKERS.denied)));
+
+    add("WhatsApp files unchanged (hash + mtime)", folderState(personal.folder) + folderState(business.folder) === before);
+    for (const extra of fixtureChecks) checks.push(...(await extra()));
+  });
+
+  // Failure modes: each must give a clear status, never an empty success.
+  const modes = ["missing_column", "not_sqlite", "no_access", "not_linked"] as const;
+  const want = { missing_column: "schema_changed", not_sqlite: "unreadable_format", no_access: "no_disk_access", not_linked: "not_linked" };
+  const got = modes.map((m) =>
+    withTempHome((home) => {
+      makeFixture(home, { broken: m });
+      return syncAll()[0]!.status;
+    }),
+  );
+  const notFound = withTempHome(() => syncAll()[0]!.status);
+  const allOk = modes.every((m, i) => got[i] === want[m]) && notFound === "not_found";
+  add("failure modes give clear statuses", allOk, `${[...got, notFound].join(", ")}`);
+  return checks;
+}
+
+function realDoctor(): Check[] {
+  const checks: Check[] = [];
+  const add = (name: string, ok: boolean, info?: string) => checks.push({ name, ok, info });
+  add("paused", true, isPaused() ? "yes (chatlens resume to turn back on)" : "no");
+  const sources = findSources();
+  if (!sources.length) add("WhatsApp data folder", false, STATUS_HELP.not_found);
+  for (const s of sources) {
+    const name = s.folder.split("/").pop();
+    if (s.status !== "ok") {
+      add(`source ${name}`, false, `${s.status}: ${STATUS_HELP[s.status]}`);
+      continue;
+    }
+    add(`source ${name}`, true, `message db: ${s.dbPath!.split("/").pop()}`);
+    withSnapshot(s.dbPath!, (db) => {
+      const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map((r) => r.name);
+      add("tables in message db", true, `${tables.length}: ${tables.join(", ")}`);
+      const schema = readSchema(db);
+      add("required columns", !schema.missing.length, schema.missing.length ? `missing ${schema.missing.join(", ")}` : `all present, fingerprint ${schema.fingerprint}`);
+      for (const t of READ_TABLES) add(`columns ${t}`, true, [...schema.columns[t]!].join(", ") || "(table missing)");
+      if (!schema.missing.length) {
+        const n = (t: string) => db.query<{ n: number }, []>(`SELECT count(*) n FROM ${t}`).get()!.n;
+        add("row counts", true, `${n("ZWACHATSESSION")} chats, ${n("ZWAMESSAGE")} messages, ${n("ZWAGROUPMEMBER")} group members, ${n("ZWAMEDIAITEM")} media items`);
+      }
+    });
+  }
+  for (const ar of openArchives(undefined, { readonly: true })) {
+    const a = ar.account();
+    const c = ar.counts();
+    add(`archive ${ar.accountId}`, a?.status === "ok", `${a?.account_type}, status ${a?.status}, ${c.chats} chats, ${c.allowed} allowed, ${c.messages} messages`);
+    ar.close();
+  }
+  if (!Archive.list().length) add("archive", true, "none yet (run chatlens sync)");
+  return checks;
+}
+
+export async function doctor(opts: { fixture: boolean }): Promise<boolean> {
+  const checks = opts.fixture ? await fixtureDoctor() : realDoctor();
+  for (const c of checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.name}${c.info ? `  (${c.info})` : ""}`);
+  const failed = checks.filter((c) => !c.ok).length;
+  console.log(failed ? `doctor: ${failed} of ${checks.length} checks failed` : `doctor: all ${checks.length} checks passed`);
+  return failed === 0;
+}
