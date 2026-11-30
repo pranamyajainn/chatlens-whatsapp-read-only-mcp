@@ -25,4 +25,4 @@ export type DeviceToServer =
 export type ServerToDevice =
   | { type: "call"; id: string; tool: string; args: Record<string, unknown>; profile: string | null; client: string }
   /** The owner clicked Allow on an approval link in the dashboard. Honoured only in ask mode. */
-  | { type: "allow"; id: string; chat_id: string };
+  | { type: "allow"; id: string; chat_id: string; profile?: string | null };

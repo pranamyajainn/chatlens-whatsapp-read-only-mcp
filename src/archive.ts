@@ -208,7 +208,12 @@ export function matchChats<T extends { chat_id: string; name: string | null }>(c
   if (exact.length) return exact;
   const sub = chats.filter((c) => (c.name ?? "").toLowerCase().includes(lq));
   if (sub.length) return sub;
-  // Word match: "Acme Team Ops" finds "Acme-Team <> Ops" (names often carry symbols or emoji).
-  const words = lq.match(/[\p{L}\p{N}]+/gu) ?? [];
-  return words.length ? chats.filter((c) => words.every((w) => (c.name ?? "").toLowerCase().includes(w))) : [];
+  return chats.filter((c) => hasWords(c.name, q));
+}
+
+/** Every word of the query is in the name: "Acme Team Ops" finds "Acme-Team <> Ops" (names often carry symbols or emoji). */
+export function hasWords(name: string | null, q: string): boolean {
+  const words = q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const n = (name ?? "").toLowerCase();
+  return words.length > 0 && words.every((w) => n.includes(w));
 }

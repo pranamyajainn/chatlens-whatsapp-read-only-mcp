@@ -332,3 +332,10 @@ Evidence:
 $ cloud tests → 23 pass (new: reconnect case; closed-but-unconfirmed socket case, which failed with the exact production error before the fix)
 $ bun test → 80 pass; typecheck and lint clean
 Live: list_accounts through the claude.ai connector → answered by the Mac; read_chat on a not-yet-allowed group (by id) → "not shared yet" + approval link, no messages.
+
+## In-app approval, list_chats reach, web redesign (2026-11-30)
+Done: `allow_chat` remote tool → Claude shows its Allow button → the Mac allows and syncs the chat (profile checked on the Mac). Consent page "New chats" box; dashboard shows "In the app" / "Link only" per connection. `list_chats` filters by words and says "N of M chats" with a hint when more exist (317 chats > 200 per call). All web pages redesigned. Cloud deployed (version ce438620). Mac binary rebuilt (needs Full Disk Access again).
+Evidence:
+$ bun test → 81 pass, 0 fail (new: profile-bound approval refused outside the profile; failed before the Mac check)
+$ cloud tests → 25 pass (new: allow_chat listed only with the box ticked, destructiveHint true, reaches the Mac with the profile; refused without the box)
+Viewed locally in the browser pane: home, sign-up, dashboard, consent; light, dark, phone width.

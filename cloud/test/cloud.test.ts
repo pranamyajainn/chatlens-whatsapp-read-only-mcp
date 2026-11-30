@@ -214,7 +214,7 @@ describe("approval links (ask mode)", () => {
     expect(conn.allows).toHaveLength(0);
     const done = await fetchManual(link, { method: "POST", headers: { cookie, origin: BASE }, body: new URLSearchParams({ csrf: csrfIn(page), action: "allow" }) });
     expect(await done.text()).toContain("Allowed. 12 messages synced.");
-    expect(conn.allows).toEqual([{ type: "allow", id: expect.any(String), chat_id: "cvendor00001" }]);
+    expect(conn.allows).toEqual([{ type: "allow", id: expect.any(String), chat_id: "cvendor00001", profile: null }]);
     expect((await fetchManual(link, { headers: { cookie } })).status).toBe(404); // used once
     const dash = await (await fetchManual("/dashboard", { headers: { cookie } })).text();
     expect(dash).toContain("approve_chat");
@@ -238,6 +238,59 @@ describe("approval links (ask mode)", () => {
     const off = await fetchManual(l2, { method: "POST", headers: { cookie, origin: BASE }, body: new URLSearchParams({ csrf: csrfIn(p2), action: "allow" }) });
     expect(await off.text()).toContain("Remote access is turned off");
     expect(conn.allows).toHaveLength(0);
+  });
+});
+
+describe("in-app approval (allow_chat)", () => {
+  const askingMac = async (email: string) => {
+    const cookie = await login(email);
+    const d = await pairDevice(cookie, "Ask Mac");
+    await enableRemote(cookie, d.deviceId);
+    const conn = await connectDevice(
+      d.token,
+      () => ({ text: "not shared yet", meta: { chat_ids: ["cvendor00001"], count: 0, accounts: [], needs_approval: { chat_id: "cvendor00001", chat_name: "Vendor" } } }),
+      (m) => ({ ok: m.chat_id === "cvendor00001", text: "Allowed. 12 messages synced." }),
+    );
+    sockets.push(conn.ws!);
+    return { cookie, conn };
+  };
+
+  it("the consent page offers it; the tool needs the app's Allow button and reaches the Mac with the profile", async () => {
+    const { cookie, conn } = await askingMac("inapp@example.com");
+    const t = await oauthToken(cookie, { clientName: "Claude", approveInApp: true });
+    expect(t.consentHtml).toContain('name="approve_in_app" value="1" checked');
+    const tools = (await mcp(t.access_token, "tools/list")).body?.result?.tools as typeof REMOTE_TOOLS;
+    const allow = tools.find((x) => x.name === "allow_chat")!;
+    expect(allow.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true }); // Claude always asks before a destructive tool
+    for (const tool of tools.filter((x) => x.name !== "allow_chat")) expect(tool.annotations.readOnlyHint).toBe(true);
+
+    const read = await callTool(t.access_token, "read_chat", { chat: "Vendor" });
+    expect(read.text).toContain('call allow_chat with chat_id "cvendor00001"');
+    expect(read.text).toMatch(/Approval link for the owner \(opens a page with an Allow button\): \S+\/approve\/[a-f0-9]{32}/); // fallback
+    const ok = await callTool(t.access_token, "allow_chat", { chat_id: "cvendor00001" });
+    expect(ok).toMatchObject({ isError: false, text: "Allowed. 12 messages synced." });
+    expect(conn.allows.at(-1)).toEqual({ type: "allow", id: expect.any(String), chat_id: "cvendor00001", profile: null });
+    expect((await callTool(t.access_token, "allow_chat", {})).text).toContain("chat_id is required");
+
+    const scoped = await oauthToken(cookie, { profile: "clientA", approveInApp: true });
+    await callTool(scoped.access_token, "allow_chat", { chat_id: "cvendor00001" });
+    expect(conn.allows.at(-1)).toMatchObject({ chat_id: "cvendor00001", profile: "clientA" }); // the Mac checks the profile
+    const dash = await (await fetchManual("/dashboard", { headers: { cookie } })).text();
+    expect(dash).toContain("allow_chat");
+    expect(dash).toContain("In the app");
+  });
+
+  it("a connection without it has no allow_chat, can't call it, and only gets the link", async () => {
+    const { cookie, conn } = await askingMac("linkonly@example.com");
+    const t = await oauthToken(cookie);
+    const tools = (await mcp(t.access_token, "tools/list")).body?.result?.tools as typeof REMOTE_TOOLS;
+    expect(tools.map((x) => x.name)).not.toContain("allow_chat");
+    const r = await callTool(t.access_token, "allow_chat", { chat_id: "cvendor00001" });
+    expect(r).toMatchObject({ isError: true });
+    expect(r.text).toContain("can't approve chats itself");
+    expect(conn.allows).toHaveLength(0);
+    expect((await callTool(t.access_token, "read_chat", { chat: "Vendor" })).text).not.toContain("allow_chat");
+    expect((await (await fetchManual("/dashboard", { headers: { cookie } })).text())).toContain("Link only");
   });
 });
 

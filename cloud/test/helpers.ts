@@ -114,7 +114,7 @@ export async function authorizeUrl(clientId: string) {
 }
 
 /** Full OAuth 2.1 flow: dynamic registration, PKCE, consent, token. */
-export async function oauthToken(cookie: string, opts: { devices?: string[] | "all"; profile?: string; clientName?: string } = {}) {
+export async function oauthToken(cookie: string, opts: { devices?: string[] | "all"; profile?: string; clientName?: string; approveInApp?: boolean } = {}) {
   const { client_id } = await registerClient(opts.clientName);
   const { url, verifier } = await authorizeUrl(client_id);
   const consent = await fetchManual(url, { headers: { cookie } });
@@ -123,6 +123,7 @@ export async function oauthToken(cookie: string, opts: { devices?: string[] | "a
   if (opts.devices === "all" || !opts.devices) form.set("all_devices", "1");
   else for (const d of opts.devices) form.append("device", d);
   if (opts.profile) form.set("profile", opts.profile);
+  if (opts.approveInApp) form.set("approve_in_app", "1");
   const done = await fetchManual("/authorize", { method: "POST", headers: { cookie, origin: BASE }, body: form });
   const code = new URL(done.headers.get("location")!).searchParams.get("code")!;
   const tok = await fetchManual("/token", {

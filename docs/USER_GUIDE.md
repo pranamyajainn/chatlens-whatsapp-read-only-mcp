@@ -45,7 +45,15 @@ chatlens deny "Rahul"          # stops access and deletes that chat's messages f
 chatlens access ask        # agents see the names of all your chats
 chatlens access allowlist  # back to: agents see only chats you allowed
 ```
-In ask mode, when an agent wants a chat you haven't approved, its answer includes a link. Open it, check the chat name, click **Allow**. The chat syncs in seconds and the agent can read it. Messages are never readable without your approval; names of your chats are.
+In ask mode, agents see the names of all your chats. Messages are never readable without your approval.
+
+When an agent wants a chat you haven't approved:
+- In apps that show an **Allow** button (claude.ai, Claude Desktop): the agent calls `allow_chat`, the app shows you an Allow button with the chat name, you click it. The chat syncs in seconds and the agent reads it.
+- In other apps: the answer includes a one-hour link. Open it, check the chat name, click **Allow**.
+
+You choose per app when you connect it: the "New chats" box on the connect page. Untick it for apps that don't show an Allow button (scripts, automations), so they can only send you the link.
+
+Remove a chat again on the Mac: `chatlens deny <chat id>`.
 
 ## 4. Keep clients apart with profiles
 

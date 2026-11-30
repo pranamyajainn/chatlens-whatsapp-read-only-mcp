@@ -1,5 +1,5 @@
 // Tool logic, shared by every transport. Only chats that are allowed AND in the connection's profile are visible.
-import { type Archive, type ChatRow, type MessageRow, matchChats, openArchives } from "./archive";
+import { type Archive, type ChatRow, type MessageRow, hasWords, matchChats, openArchives } from "./archive";
 import { audit } from "./audit";
 import { isPaused, loadConfig, timezone } from "./config";
 import { capLines, cleanText, formatMessage, formatTime, wrap } from "./format";
@@ -119,17 +119,18 @@ function listChats(a: Args, s: Scope, tz: string): Out {
   const q = optStr(a, "query")?.toLowerCase();
   const since = optTime(a, "active_since");
   const limit = optInt(a, "limit", 30, 1, 200);
-  const rows = s.known
-    .filter((c) => (!q || (c.name ?? "").toLowerCase().includes(q)) && (since === undefined || (c.last_message_at ?? 0) >= since))
-    .sort((x, y) => (y.last_message_at ?? 0) - (x.last_message_at ?? 0))
-    .slice(0, limit);
+  const all = s.known
+    .filter((c) => (!q || (c.name ?? "").toLowerCase().includes(q) || hasWords(c.name, q)) && (since === undefined || (c.last_message_at ?? 0) >= since))
+    .sort((x, y) => (y.last_message_at ?? 0) - (x.last_message_at ?? 0));
+  const rows = all.slice(0, limit);
+  const more = all.length > rows.length ? [`${all.length - rows.length} more chat(s) match. Narrow with query (words of the name) or active_since, or raise limit.`] : [];
   return {
-    title: `list_chats: ${rows.length} chat(s). Columns: chat_id | name | type | last message | allowed | account`,
+    title: `list_chats: ${rows.length} of ${all.length} chat(s). Columns: chat_id | name | type | last message | allowed | account`,
     lines: rows.map(
       (c) =>
         `${c.chat_id} | ${cleanText(c.name ?? "")} | ${c.type} | ${c.last_message_at ? formatTime(c.last_message_at, tz) : "-"} | ${c.allowed ? "allowed" : "needs approval"} | ${cleanText(c.label)}`,
     ),
-    notes: s.ask ? ['Chats marked "needs approval": call read_chat on one and ChatLens asks the owner to approve it.'] : [],
+    notes: [...more, ...(s.ask ? ['Chats marked "needs approval": call read_chat on one and ChatLens asks the owner to approve it.'] : [])],
     chatIds: rows.map((c) => c.chat_id),
   };
 }
@@ -144,7 +145,7 @@ function readChat(a: Args, s: Scope, tz: string, transport: ToolContext["transpo
       lines: [`chat: ${cleanText(chat.name ?? "")} (${chat.type}, ${chat.chat_id})`, "Its messages can be read only after the owner approves it."],
       notes: [
         transport === "remote"
-          ? "An approval link for the owner follows. Show it to them; after they click Allow, call read_chat again."
+          ? "How to get the owner's approval follows. After they allow it, call read_chat again."
           : `Ask the owner to approve it on their Mac: chatlens allow ${chat.chat_id} (then call read_chat again in about a minute).`,
       ],
       chatIds: [chat.chat_id],

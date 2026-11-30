@@ -2,13 +2,15 @@
 // Message content passes through memory only. It is never stored or logged.
 import { DurableObject } from "cloudflare:workers";
 import type { AccountInfo, CallMeta, DeviceToServer, ServerToDevice } from "../../src/protocol";
-import { REMOTE_TOOLS } from "../../src/tool-defs";
+import { ALLOW_CHAT, REMOTE_TOOLS } from "../../src/tool-defs";
 
 export interface GrantProps {
   userId: string;
   devices: "all" | string[];
   profile: string | null;
   clientName: string;
+  /** The owner let this app approve chats with the app's own Allow button (allow_chat). Missing on grants made before this existed: treated as on. */
+  approveInApp?: boolean;
 }
 
 export interface Device {
@@ -46,11 +48,12 @@ export interface Approval {
   chatId: string;
   chatName: string;
   client: string;
+  profile?: string | null;
   created: number;
 }
 const APPROVAL_TTL_MS = 3_600_000;
 
-const TOOL_NAMES = REMOTE_TOOLS.map((t) => t.name);
+const TOOL_NAMES = [...REMOTE_TOOLS, ALLOW_CHAT].map((t) => t.name);
 const MAX_ACTIVITY = 500;
 
 export class UserHub extends DurableObject<Env> {
@@ -211,12 +214,20 @@ export class UserHub extends DurableObject<Env> {
     if (!allow) return { isError: false, text: `Not allowed. ${a.client} still can't read that chat.` };
     const d = (await this.load()).find((x) => x.id === a.deviceId);
     if (!d) return { isError: true, text: "That Mac is no longer paired." };
-    if (!d.remoteEnabled) return { isError: true, text: `Remote access is turned off for "${d.name}" in the dashboard.` };
-    const r = await this.ask(d, { type: "allow", id: crypto.randomUUID(), chat_id: a.chatId });
+    const r = await this.allowOn(d, a.chatId, a.profile ?? null);
     const log = await this.activity();
     log.push({ ts: Date.now(), client: a.client, tool: "approve_chat", device: d.name, accounts: [], chat_ids: [a.chatId], count: 0, ok: !r.isError });
     await this.ctx.storage.put("activity", log.slice(-MAX_ACTIVITY));
     return { isError: r.isError, text: r.text };
+  }
+
+  /** Ask one Mac to allow one chat. The Mac checks ask mode, its own switches and the profile itself. */
+  private allowOn(d: Device, chatId: string, profile: string | null): Promise<ToolAnswer & { meta?: CallMeta }> {
+    if (!d.remoteEnabled) return Promise.resolve({ isError: true, text: `Remote access is turned off for "${d.name}" in the dashboard.` });
+    return this.ask(d, { type: "allow", id: crypto.randomUUID(), chat_id: chatId, profile }).then((r) => ({
+      ...r,
+      meta: { chat_ids: [chatId], count: 0, accounts: [] },
+    }));
   }
 
   private relay(d: Device, tool: string, args: Record<string, unknown>, props: GrantProps): Promise<ToolAnswer & { meta?: CallMeta }> {
@@ -251,7 +262,14 @@ export class UserHub extends DurableObject<Env> {
     }
     if (!targets.length) return { isError: true, text: "No paired Mac is in this connection's scope." };
 
-    const answers = await Promise.all(targets.map((d) => this.relay(d, tool, rest, props)));
+    const inApp = props.approveInApp !== false;
+    if (tool === "allow_chat") {
+      if (!inApp) return { isError: true, text: "This connection can't approve chats itself. The owner can use the approval link that read_chat gave." };
+      if (typeof rest.chat_id !== "string" || !rest.chat_id || rest.chat_id.length > 64) return { isError: true, text: "chat_id is required (from read_chat or list_chats)." };
+    }
+    const answers = await Promise.all(
+      targets.map((d) => (tool === "allow_chat" ? this.allowOn(d, String(rest.chat_id), props.profile) : this.relay(d, tool, rest, props))),
+    );
     // Ask mode: the Mac says the agent wants an unapproved chat → make a one-hour approval link for the owner.
     for (const [i, a] of answers.entries()) {
       const need = a.meta?.needs_approval;
@@ -264,10 +282,14 @@ export class UserHub extends DurableObject<Env> {
         chatId: String(need.chat_id),
         chatName: String(need.chat_name).slice(0, 200),
         client: props.clientName,
+        profile: props.profile,
         created: Date.now(),
       };
       await this.ctx.storage.put(`approval:${approval.id}`, approval);
-      a.text += `\n\nApproval link for the owner (opens a page with an Allow button): ${origin}/approve/${approval.id}`;
+      const link = `Approval link for the owner (opens a page with an Allow button): ${origin}/approve/${approval.id}`;
+      a.text += inApp
+        ? `\n\nTo ask the owner, call allow_chat with chat_id "${approval.chatId}": they get an Allow button in this app. If no Allow button appears, give them this instead.\n${link}`
+        : `\n\n${link}`;
     }
     const log = await this.activity();
     targets.forEach((d, i) => {

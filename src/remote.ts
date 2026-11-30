@@ -129,6 +129,9 @@ export function allowFromDashboard(msg: Extract<ServerToDevice, { type: "allow" 
   try {
     const ar = archives.find((a) => a.chat(String(msg.chat_id)));
     if (!ar) return fail("That chat is not on this Mac.");
+    // A connection bound to a profile may only ask for chats in that profile (one client's chats never leak into another's work).
+    if (msg.profile && (!cfg.profiles.includes(msg.profile) || !ar.profileChats(msg.profile).has(String(msg.chat_id))))
+      return fail(`That chat is not in profile "${msg.profile}". Add it on the Mac first (chatlens profile add).`);
     ar.setAllowed(String(msg.chat_id), true);
   } finally {
     for (const a of archives) a.close();

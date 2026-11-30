@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "cloud-dev", "runtimeExecutable": "npx", "runtimeArgs": ["--prefix", "cloud", "wrangler", "dev", "--config", "cloud/wrangler.jsonc", "--port", "8787", "--ip", "127.0.0.1"], "port": 8787 }
+  ]
+}

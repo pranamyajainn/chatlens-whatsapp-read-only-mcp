@@ -74,7 +74,7 @@ test("remote: the Mac reports needs_approval; dashboard Allow works only in ask 
   const r = answer({ type: "call", id: "c1", tool: "read_chat", args: { chat: env.ids.vendor }, profile: null, client: "Claude" });
   expect(r).toMatchObject({ type: "result", isError: false, meta: { needs_approval: { chat_id: env.ids.vendor, chat_name: "Vendor Gamma" } } });
   expect(JSON.stringify(r)).not.toContain(MARKERS.denied);
-  expect((r as { text: string }).text).toContain("approval link for the owner follows");
+  expect((r as { text: string }).text).toContain("How to get the owner's approval follows");
   const ok = allowFromDashboard(allowMsg);
   expect(ok).toMatchObject({ type: "allow_result", ok: true });
   expect((ok as { text: string }).text).toMatch(/Allowed\. \d+ messages synced\./);
@@ -83,6 +83,21 @@ test("remote: the Mac reports needs_approval; dashboard Allow works only in ask 
   expect(allowFromDashboard({ ...allowMsg, chat_id: "cnotachat000" })).toMatchObject({ ok: false });
   saveConfig({ ...loadConfig(), remote: { ...loadConfig().remote, enabled: false } });
   expect(allowFromDashboard(allowMsg)).toMatchObject({ ok: false, text: "Remote access is turned off on this Mac." });
+});
+
+test("remote: an approval from a profile-bound app only works for chats in that profile", () => {
+  const env = setup();
+  cleanup = env.cleanup;
+  saveConfig({ ...loadConfig(), remote: { enabled: true, url: "https://x.example" } });
+  askMode();
+  addProfile("clientA", [env.ids.alpha, env.ids.vendor]);
+  addProfile("clientB", [env.ids.alpha]);
+  const allow = (chat_id: string, profile: string | null) => allowFromDashboard({ type: "allow", id: "p1", chat_id, profile });
+  expect(allow(env.ids.vendor, "clientB")).toMatchObject({ ok: false, text: expect.stringContaining('not in profile "clientB"') });
+  expect(allow(env.ids.vendor, "nosuchprofile")).toMatchObject({ ok: false });
+  expect(call("read_chat", { chat: env.ids.vendor }).text).not.toContain(MARKERS.denied); // still not shared
+  expect(allow(env.ids.vendor, "clientA")).toMatchObject({ ok: true });
+  expect(call("read_chat", { chat: env.ids.vendor }).text).toContain(MARKERS.denied);
 });
 
 test("chatlens access shows and switches the mode", () => {

@@ -1,7 +1,10 @@
-// The complete ChatLens tool list. Every tool is read-only. There is no other tool, on any transport.
+// The complete ChatLens tool list. Every tool reads; none can send, edit or delete anything in WhatsApp.
+// The one exception to read-only is remote allow_chat, which widens what this app may read and only after the user clicks Allow.
 // Shared by the local MCP server and the ChatLens Cloud worker, so keep it dependency-free.
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+// destructiveHint: true makes Claude show its Allow button before every call ("destructive tools always prompt").
+const NEEDS_CONFIRMATION = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } as const;
 const account = { type: "string", description: "Account id or label. Default: all accounts." } as const;
 const time = (what: string) =>
   ({ type: "string", description: `${what}: ISO date/time (2026-11-30, 2026-11-30T14:00+05:30) or relative (30m, 24h, 7d, 2w).` }) as const;
@@ -11,18 +14,18 @@ export interface ToolDef {
   title: string;
   description: string;
   inputSchema: { type: "object"; properties: Record<string, object>; required?: string[]; additionalProperties: false };
-  annotations: typeof READ_ONLY;
+  annotations: typeof READ_ONLY | typeof NEEDS_CONFIRMATION;
 }
 
 export const LOCAL_TOOLS: ToolDef[] = [
   {
     name: "list_chats",
     title: "List chats",
-    description: "List the WhatsApp chats the owner allowed, newest activity first.",
+    description: "List WhatsApp chats this app may see, newest activity first. If the owner turned on ask mode, every chat is listed and marked allowed or needs approval.",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Filter by chat name (substring)." },
+        query: { type: "string", description: "Filter by chat name: every word must appear." },
         active_since: time("Only chats with activity after this"),
         limit: { type: "integer", minimum: 1, maximum: 200, default: 30 },
         account,
@@ -109,5 +112,20 @@ export const REMOTE_TOOLS: ToolDef[] = [
     annotations: READ_ONLY,
   },
 ];
+
+/** Remote only, and only for connections the owner let approve chats in-app (ask mode on the Mac). */
+export const ALLOW_CHAT: ToolDef = {
+  name: "allow_chat",
+  title: "Ask to share a chat",
+  description:
+    "Ask the owner to share one more WhatsApp chat with this app, read-only. The app shows the owner an Allow button first; nothing is shared unless they click it. Use only after read_chat says a chat is not shared yet, with the chat_id it gave, and only for a chat the user asked about. Then call read_chat again.",
+  inputSchema: {
+    type: "object",
+    properties: { chat_id: { type: "string", description: "chat_id from read_chat or list_chats." }, device },
+    required: ["chat_id"],
+    additionalProperties: false,
+  },
+  annotations: NEEDS_CONFIRMATION,
+};
 
 export const LOCAL_TOOL_NAMES = LOCAL_TOOLS.map((t) => t.name);

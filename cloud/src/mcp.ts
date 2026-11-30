@@ -1,6 +1,6 @@
 // Remote MCP endpoint (Streamable HTTP, JSON responses, stateless). OAuth is already checked by OAuthProvider;
 // ctx.props holds the grant: user, devices, profile. Request and response bodies are never logged.
-import { REMOTE_TOOLS } from "../../src/tool-defs";
+import { ALLOW_CHAT, REMOTE_TOOLS } from "../../src/tool-defs";
 import type { GrantProps } from "./hub";
 
 // 2026-07-28 (no initialize, server/discover) is not implemented yet, so it is not claimed. See docs/RESEARCH.md §8.
@@ -30,7 +30,7 @@ async function handle(msg: Rpc, props: GrantProps, clientId: string, env: Env, o
     case "ping":
       return reply(msg.id, {});
     case "tools/list":
-      return reply(msg.id, { tools: REMOTE_TOOLS });
+      return reply(msg.id, { tools: props.approveInApp === false ? REMOTE_TOOLS : [...REMOTE_TOOLS, ALLOW_CHAT] });
     case "tools/call": {
       const hub = env.USER_HUB.get(env.USER_HUB.idFromName(props.userId));
       const r = await hub.call(props, clientId, String(msg.params?.name ?? ""), msg.params?.arguments ?? {}, origin);
