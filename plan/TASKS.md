@@ -44,14 +44,14 @@ Work in order unless a task is blocked. Each task lists its acceptance check.
 
 ## Phase 5: Remote connector (ChatLens Cloud, opt-in)
 
-- [ ] T5.1 Worker project: OAuth 2.1 provider (dynamic client registration, PKCE, metadata), Google login, dev-only stub login. Accept: OAuth test with a test client.
-- [ ] T5.2 Durable Object per user: device registry, WebSocket, routing, 20 s timeout, offline errors. Accept: tests.
-- [ ] T5.3 Mac side: `chatlens remote pair|enable|disable|status`, outbound WebSocket, reconnect with backoff, double opt-in. Accept: fake-relay tests.
-- [ ] T5.4 Remote MCP endpoint: same tools + list_devices + device param; grant scopes (devices, profile). Accept: e2e relay test.
-- [ ] T5.5 Dashboard: devices, connections (revoke), activity, delete account, privacy page. Accept: page tests.
-- [ ] T5.6 No content stored or logged on the server. Accept: security test #10.
-- [ ] T5.7 Two-user isolation and revocation. Accept: security tests #9 and #11.
-- [ ] T5.8 Deploy guide (docs/DEPLOY.md). The real deploy needs Pranamya → [b] with exact steps (Cloudflare login, Google OAuth client, domain).
+- [x] T5.1 Worker project: OAuth 2.1 provider (dynamic client registration, PKCE, metadata), Google login, dev-only stub login. Accept: OAuth test with a test client.
+- [x] T5.2 Durable Object per user: device registry, WebSocket, routing, 20 s timeout, offline errors. Accept: tests.
+- [x] T5.3 Mac side: `chatlens remote pair|enable|disable|status`, outbound WebSocket, reconnect with backoff, double opt-in. Accept: fake-relay tests.
+- [x] T5.4 Remote MCP endpoint: same tools + list_devices + device param; grant scopes (devices, profile). Accept: e2e relay test.
+- [x] T5.5 Dashboard: devices, connections (revoke), activity, delete account, privacy page. Accept: page tests.
+- [x] T5.6 No content stored or logged on the server. Accept: security test #10.
+- [x] T5.7 Two-user isolation and revocation. Accept: security tests #9 and #11.
+- [b] T5.8 Deploy guide (docs/DEPLOY.md). The real deploy needs Pranamya → [b] with exact steps (Cloudflare login, Google OAuth client, domain).
 
 ## Phase 6: Ready for others
 

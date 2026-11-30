@@ -8,9 +8,9 @@
   "scripts": {
     "chatlens": "bun src/cli.ts",
     "test": "bun test",
-    "test:remote": "cd cloud && vitest run",
+    "test:remote": "bun run --cwd cloud test",
     "test:all": "bun test && bun run test:remote",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p cloud",
     "lint": "biome check .",
     "fixture": "bun scripts/make-fixture.ts",
     "build": "bun scripts/build.ts",

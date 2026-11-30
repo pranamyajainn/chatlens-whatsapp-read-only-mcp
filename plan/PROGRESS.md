@@ -191,3 +191,56 @@ $ bun test test/connect.test.ts
  (pass) one test per supported agent: connect writes the documented shape  (loops over all 10 verified agents)
  (pass) connect --all adds entries with backups, is idempotent, disconnect restores  (legacy Windsurf file untouched)
 $ bun test → 62 pass, 0 fail
+
+## T5.1: Worker with OAuth 2.1 provider, Google login, dev-only stub login (2026-11-30)
+Built: cloud/ (Cloudflare Worker): @cloudflare/workers-oauth-provider 1.4.0 (DCR at /register, PKCE S256, RFC 8414 + RFC 9728 metadata, 1-hour access tokens, refresh tokens), consent page with Macs + profile + "Read-only", Google sign-in, dev stub login only when ENV=dev AND host is localhost.
+Evidence:
+$ bun run test:remote   (vitest 5.1.2 + @cloudflare/vitest-plugin 1.10.1, inside workerd)
+ ✓ publishes authorization-server and protected-resource metadata
+ ✓ rejects /mcp without a token, with a WWW-Authenticate pointer
+ ✓ full flow: dynamic registration, login, consent, PKCE token, MCP calls, refresh
+ ✓ PKCE: a wrong code_verifier gets no token
+ ✓ consent requires login, CSRF, and Deny returns access_denied
+ ✓ dev stub login only with ENV=dev on localhost; Google login builds the right redirect
+
+## T5.2: Durable Object per user: registry, WebSocket, routing, 20 s timeout, offline errors (2026-11-30)
+Built: cloud/src/hub.ts (UserHub): device registry, hibernatable WebSockets tagged by device, token-hash check, relay with timeout (RELAY_TIMEOUT_MS, 20000 in production), clear offline / remote-off / timeout errors.
+Evidence:
+ ✓ pairs a device with a code; only the right token can connect
+ ✓ routes a call to the device and back; offline, remote-off and timeout give clear errors
+
+## T5.3: Mac side: chatlens remote pair|enable|disable|status, WebSocket, backoff, double opt-in (2026-11-30)
+Built: src/remote.ts: pairing sends only the token hash; token in Keychain (0600 file fallback); `remote enable` installs a KeepAlive launchd agent; outbound WebSocket with exponential backoff + jitter; the Mac refuses relay calls when remote is disabled locally, paused, or the profile doesn't exist.
+Evidence:
+$ bun test test/remote.test.ts
+ (pass) pair: only the token hash leaves the Mac; token stored privately; remote stays off
+ (pass) relay calls run on the local archive with the allowlist; double opt-in and pause are enforced on the Mac (incl. reconnect after drop)
+ (pass) remote disable stops the connector and removes its launchd agent
+
+## T5.4: Remote MCP endpoint: same tools + list_devices + device param; grant scopes (2026-11-30)
+Built: cloud/src/mcp.ts (stateless Streamable HTTP, JSON responses, protocol 2025-11-25/06-18/03-26), REMOTE_TOOLS shared with the Mac.
+Evidence:
+ ✓ list_devices, device param, fan-out, grant device scope and profile
+ ✓ rate limit per connection
+$ bun test test/remote-e2e.test.ts
+ (pass) claude.ai-style client reads the Mac's allowed chats through ChatLens Cloud  (wrangler dev + real `chatlens remote` client + official MCP SDK client, OAuth DCR + PKCE, reads WAL-only fixture message; non-allowed chat refused)
+
+## T5.5: Dashboard (2026-11-30)
+Built: server-rendered pages: pair, devices (online, last sync, accounts, remote on/off, remove), connections (revoke), activity (metadata only), delete account, privacy page. CSRF token + Origin check, HTML escaping, CSP, no framing.
+Evidence:
+ ✓ needs login; shows devices, connections, activity, settings; escapes device names
+ ✓ delete account removes all server data and revokes tokens
+
+## T5.6: No content stored or logged on the server (security test #10) (2026-11-30)
+Evidence:
+ ✓ a relay round trip leaves no message text in KV, Durable Object storage or logs
+
+## T5.7: Two-user isolation and revocation (security tests #9 and #11) (2026-11-30)
+Evidence:
+ ✓ user B's grant can't reach user A's device
+ ✓ a revoked grant gets 401
+ (and on the Mac: "device with remote disabled refuses relay calls", in test/remote.test.ts)
+$ bun test → 66 pass, 0 fail; bun run test:remote → 15 passed; typecheck (root + cloud) and lint clean
+
+## T5.8: Deploy guide (2026-11-30) → blocked
+Built: docs/DEPLOY.md with exact steps. The real deploy needs Pranamya's Cloudflare login and Google client → [b], see BLOCKERS.md.

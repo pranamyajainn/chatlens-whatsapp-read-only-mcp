@@ -19,6 +19,7 @@ export interface ToolResult {
   isError: boolean;
   chatIds: string[];
   count: number;
+  accounts: string[];
 }
 
 export const PAUSED_TEXT = "ChatLens is paused by its owner. No chats can be read until they run `chatlens resume`.";
@@ -269,9 +270,10 @@ export function runTool(name: string, args: Args, ctx: ToolContext): ToolResult 
   const meta = { transport: ctx.transport, client: ctx.client, profile: ctx.profile, tool: name };
   if (isPaused()) {
     audit({ ...meta, accounts: [], chat_ids: [], count: 0, ok: false, error: "paused" });
-    return { text: PAUSED_TEXT, isError: true, chatIds: [], count: 0 };
+    return { text: PAUSED_TEXT, isError: true, chatIds: [], count: 0, accounts: [] };
   }
-  if (!LOCAL_TOOL_NAMES.includes(name)) return { text: `Unknown tool: ${cleanText(name)}. ChatLens tools are read-only: ${LOCAL_TOOL_NAMES.join(", ")}.`, isError: true, chatIds: [], count: 0 };
+  if (!LOCAL_TOOL_NAMES.includes(name))
+    return { text: `Unknown tool: ${cleanText(name)}. ChatLens tools are read-only: ${LOCAL_TOOL_NAMES.join(", ")}.`, isError: true, chatIds: [], count: 0, accounts: [] };
   let s: Scope | undefined;
   try {
     if (args === null || typeof args !== "object" || Array.isArray(args)) throw new ToolError("arguments must be an object");
@@ -288,13 +290,14 @@ export function runTool(name: string, args: Args, ctx: ToolContext): ToolResult 
               ? recentActivity(args, s, tz)
               : listAccounts(s, tz);
     const count = out.lines.filter((l) => l.startsWith("[")).length || out.lines.length;
-    audit({ ...meta, accounts: s.archives.map((a) => a.accountId), chat_ids: out.chatIds, count, ok: true });
-    return { text: wrap(out.title, out.lines, out.notes), isError: false, chatIds: out.chatIds, count };
+    const accounts = s.archives.map((a) => a.accountId);
+    audit({ ...meta, accounts, chat_ids: out.chatIds, count, ok: true });
+    return { text: wrap(out.title, out.lines, out.notes), isError: false, chatIds: out.chatIds, count, accounts };
   } catch (e) {
     const known = e instanceof ToolError;
     audit({ ...meta, accounts: s?.archives.map((a) => a.accountId) ?? [], chat_ids: [], count: 0, ok: false, error: known ? "bad_request" : "internal" });
     // Error text can include chat names → keep the untrusted-content framing.
-    return { text: wrap("error", [known ? e.message : "Internal error while reading the archive."]), isError: true, chatIds: [], count: 0 };
+    return { text: wrap("error", [known ? e.message : "Internal error while reading the archive."]), isError: true, chatIds: [], count: 0, accounts: [] };
   } finally {
     for (const a of s?.archives ?? []) a.close();
   }

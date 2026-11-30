@@ -1,0 +1,220 @@
+// One Durable Object per ChatLens user: device registry, device WebSockets, relay, activity (metadata only).
+// Message content passes through memory only. It is never stored or logged.
+import { DurableObject } from "cloudflare:workers";
+import type { AccountInfo, CallMeta, DeviceToServer, ServerToDevice } from "../../src/protocol";
+import { REMOTE_TOOLS } from "../../src/tool-defs";
+
+export interface GrantProps {
+  userId: string;
+  devices: "all" | string[];
+  profile: string | null;
+  clientName: string;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  tokenHash: string;
+  remoteEnabled: boolean;
+  createdAt: number;
+  lastSeen: number | null;
+  accounts: AccountInfo[];
+}
+export type PublicDevice = Omit<Device, "tokenHash"> & { online: boolean };
+
+export interface Activity {
+  ts: number;
+  client: string;
+  tool: string;
+  device: string;
+  accounts: string[];
+  chat_ids: string[];
+  count: number;
+  ok: boolean;
+}
+
+export interface ToolAnswer {
+  text: string;
+  isError: boolean;
+}
+
+const TOOL_NAMES = REMOTE_TOOLS.map((t) => t.name);
+const MAX_ACTIVITY = 500;
+
+export class UserHub extends DurableObject<Env> {
+  private pending = new Map<string, { resolve: (r: ToolAnswer & { meta?: CallMeta }) => void; timer: ReturnType<typeof setTimeout> }>();
+  private hits = new Map<string, number[]>();
+
+  private async load(): Promise<Device[]> {
+    return (await this.ctx.storage.get<Device[]>("devices")) ?? [];
+  }
+  private save(d: Device[]) {
+    return this.ctx.storage.put("devices", d);
+  }
+  private online = (id: string) => this.ctx.getWebSockets(id).length > 0;
+
+  async registerDevice(d: { id: string; name: string; tokenHash: string }) {
+    const all = (await this.load()).filter((x) => x.id !== d.id);
+    all.push({ ...d, remoteEnabled: false, createdAt: Date.now(), lastSeen: null, accounts: [] });
+    await this.save(all);
+  }
+
+  async listDevices(): Promise<PublicDevice[]> {
+    return (await this.load()).map(({ tokenHash: _, ...d }) => ({ ...d, online: this.online(d.id) }));
+  }
+
+  /** Dashboard half of the double opt-in. */
+  async setRemote(id: string, on: boolean) {
+    const all = await this.load();
+    const d = all.find((x) => x.id === id);
+    if (!d) return false;
+    d.remoteEnabled = on;
+    await this.save(all);
+    return true;
+  }
+
+  async removeDevice(id: string) {
+    await this.save((await this.load()).filter((x) => x.id !== id));
+    for (const ws of this.ctx.getWebSockets(id)) ws.close(4001, "device removed");
+  }
+
+  async activity(): Promise<Activity[]> {
+    return (await this.ctx.storage.get<Activity[]>("activity")) ?? [];
+  }
+
+  async deleteAll() {
+    for (const ws of this.ctx.getWebSockets()) ws.close(4001, "account deleted");
+    await this.ctx.storage.deleteAll();
+  }
+
+  /** WebSocket from a Mac. The Worker has already mapped the token to this user; we check its hash here. */
+  async fetch(req: Request): Promise<Response> {
+    const id = req.headers.get("x-device-id") ?? "";
+    const hash = req.headers.get("x-token-hash") ?? "";
+    const d = (await this.load()).find((x) => x.id === id);
+    if (!d || d.tokenHash !== hash) return new Response("unknown device", { status: 401 });
+    if (req.headers.get("upgrade") !== "websocket") return new Response("expected websocket", { status: 426 });
+    for (const old of this.ctx.getWebSockets(id)) old.close(4000, "replaced by a new connection");
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server!, [id]);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    let msg: DeviceToServer;
+    try {
+      msg = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+    } catch {
+      return;
+    }
+    if (msg.type === "result") {
+      const p = this.pending.get(msg.id);
+      if (!p) return;
+      clearTimeout(p.timer);
+      this.pending.delete(msg.id);
+      p.resolve({ text: String(msg.text), isError: !!msg.isError, meta: msg.meta });
+    } else if (msg.type === "hello") {
+      const [id] = this.ctx.getTags(ws);
+      const all = await this.load();
+      const d = all.find((x) => x.id === id);
+      if (!d) return;
+      d.accounts = (msg.accounts ?? []).slice(0, 20).map((a) => ({
+        account_id: String(a.account_id),
+        label: String(a.label),
+        type: String(a.type),
+        last_sync_at: a.last_sync_at ?? null,
+        status: String(a.status),
+      }));
+      d.lastSeen = Date.now();
+      await this.save(all);
+    }
+  }
+
+  async webSocketClose(ws: WebSocket) {
+    const [id] = this.ctx.getTags(ws);
+    const all = await this.load();
+    const d = all.find((x) => x.id === id);
+    if (d) {
+      d.lastSeen = Date.now();
+      await this.save(all);
+    }
+  }
+
+  private limited(key: string): boolean {
+    const now = Date.now();
+    const recent = (this.hits.get(key) ?? []).filter((t) => now - t < 60_000);
+    recent.push(now);
+    this.hits.set(key, recent);
+    return recent.length > Number(this.env.RATE_LIMIT_PER_MIN || 120);
+  }
+
+  private relay(d: Device, tool: string, args: Record<string, unknown>, props: GrantProps): Promise<ToolAnswer & { meta?: CallMeta }> {
+    if (!d.remoteEnabled) return Promise.resolve({ isError: true, text: `Remote access is turned off for "${d.name}" in the ChatLens dashboard.` });
+    const ws = this.ctx.getWebSockets(d.id)[0];
+    if (!ws) {
+      const seen = d.lastSeen ? new Date(d.lastSeen).toISOString() : "never";
+      return Promise.resolve({ isError: true, text: `Device "${d.name}" is offline (last seen ${seen}). Check that the Mac is awake and remote is enabled on it.` });
+    }
+    const id = crypto.randomUUID();
+    const timeout = Number(this.env.RELAY_TIMEOUT_MS || 20_000);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        resolve({ isError: true, text: `Device "${d.name}" did not answer within ${Math.round(timeout / 1000)} seconds.` });
+      }, timeout);
+      this.pending.set(id, { resolve, timer });
+      const msg: ServerToDevice = { type: "call", id, tool, args, profile: props.profile, client: props.clientName };
+      ws.send(JSON.stringify(msg));
+    });
+  }
+
+  /** A remote MCP tool call, already authorized by OAuth for this user. */
+  async call(props: GrantProps, clientId: string, tool: string, rawArgs: unknown): Promise<ToolAnswer> {
+    // Defense in depth: this object belongs to one user; the token's user must match.
+    if (this.ctx.id.name !== undefined && props.userId !== this.ctx.id.name) return { isError: true, text: "Wrong account." };
+    if (this.limited(clientId)) return { isError: true, text: "Too many requests for this connection. Try again in a minute." };
+    if (!TOOL_NAMES.includes(tool)) return { isError: true, text: `Unknown tool. ChatLens tools are read-only: ${TOOL_NAMES.join(", ")}.` };
+    const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? (rawArgs as Record<string, unknown>) : {};
+    const all = await this.load();
+    const scoped = props.devices === "all" ? all : all.filter((d) => props.devices.includes(d.id));
+
+    if (tool === "list_devices") {
+      const lines = scoped.map(
+        (d) =>
+          `${d.id} | ${d.name} | ${this.online(d.id) ? "online" : "offline"} | remote ${d.remoteEnabled ? "on" : "off"} | last seen ${d.lastSeen ? new Date(d.lastSeen).toISOString() : "never"} | accounts: ${d.accounts.map((a) => `${a.label} (${a.type}, ${a.status})`).join("; ") || "-"}`,
+      );
+      return { isError: false, text: ["list_devices: id | name | online | remote | last seen | accounts", ...(lines.length ? lines : ["(no devices)"])].join("\n") };
+    }
+
+    const { device, ...rest } = args;
+    let targets = scoped;
+    if (device !== undefined) {
+      const q = String(device).toLowerCase();
+      targets = scoped.filter((d) => d.id === device || d.name.toLowerCase() === q);
+      if (!targets.length) return { isError: true, text: "That device is not in this connection's scope (or does not exist). Use list_devices." };
+    }
+    if (!targets.length) return { isError: true, text: "No paired Mac is in this connection's scope." };
+
+    const answers = await Promise.all(targets.map((d) => this.relay(d, tool, rest, props)));
+    const log = await this.activity();
+    targets.forEach((d, i) => {
+      const a = answers[i]!;
+      log.push({
+        ts: Date.now(),
+        client: props.clientName,
+        tool,
+        device: d.name,
+        accounts: (a.meta?.accounts ?? []).map(String),
+        chat_ids: (a.meta?.chat_ids ?? []).map(String),
+        count: Number(a.meta?.count ?? 0),
+        ok: !a.isError,
+      });
+    });
+    await this.ctx.storage.put("activity", log.slice(-MAX_ACTIVITY));
+    if (answers.length === 1) return { text: answers[0]!.text, isError: answers[0]!.isError };
+    return {
+      isError: answers.every((a) => a.isError),
+      text: answers.map((a, i) => `## Device: ${targets[i]!.name}\n${a.text}`).join("\n\n"),
+    };
+  }
+}

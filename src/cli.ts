@@ -6,6 +6,7 @@ import { connectCmd, disconnectCmd } from "./connect";
 import { doctor } from "./doctor";
 import { formatTime } from "./format";
 import { getToken, runStdio, serveHttp } from "./mcp";
+import { remoteCmd } from "./remote";
 import { serviceCmd } from "./service";
 import { setup, uninstall } from "./setup";
 import { STATUS_HELP, type SourceStatus } from "./source";
@@ -29,7 +30,7 @@ const USAGE = `chatlens ${VERSION}: read-only access to the WhatsApp chats you a
   chatlens connect [agent|--all] [--profile p] [--print]
   chatlens disconnect [agent|--all]
   chatlens service install|uninstall|status
-  chatlens remote pair|enable|disable|status
+  chatlens remote pair --url <cloud> | enable | disable | status | unpair
   chatlens uninstall [--keep-archive]`;
 
 export interface Args {
@@ -236,6 +237,8 @@ export async function main(argv: string[]): Promise<number> {
       return profileCmd(sub, rest);
     case "service":
       return serviceCmd(sub);
+    case "remote":
+      return remoteCmd(sub, f);
     case "setup":
       return setup({ waitSeconds: Number(str(f.wait) ?? 300) });
     case "uninstall":
