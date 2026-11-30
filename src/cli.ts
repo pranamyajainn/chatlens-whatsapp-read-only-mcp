@@ -63,8 +63,11 @@ const str = (f: string | true | undefined) => (typeof f === "string" ? f : undef
 class CliError extends Error {}
 
 function printSync(results: SyncResult[], quiet = false) {
+  // An unused extra WhatsApp folder (for example the Business one with no account) is not an error when another source works.
+  const anyOk = results.some((r) => r.status === "ok");
+  const harmless = (r: SyncResult) => anyOk && r.status === "not_linked";
   for (const r of results) {
-    if (quiet && r.status === "ok" && !r.imported && !r.removed && !r.switchedFrom) continue;
+    if (quiet && ((r.status === "ok" && !r.imported && !r.removed && !r.switchedFrom) || harmless(r))) continue;
     const where = r.folder ? r.folder.split("/").pop() : "";
     if (r.status === "ok")
       console.log(`sync ok  ${where}  account ${r.accountId}: ${r.chats} chats, ${r.imported} messages updated, ${r.removed} removed`);
@@ -76,7 +79,7 @@ function printSync(results: SyncResult[], quiet = false) {
         `  WhatsApp account changed in this folder. Old archive ${r.switchedFrom} is kept and no longer synced. New archive: ${r.accountId}. Allow chats again for the new account.`,
       );
   }
-  return results.every((r) => ["ok", "paused", "locked"].includes(r.status));
+  return results.every((r) => ["ok", "paused", "locked"].includes(r.status) || harmless(r));
 }
 
 function setAllowed(names: string[], allowed: boolean, account?: string) {

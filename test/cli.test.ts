@@ -57,3 +57,15 @@ test("real doctor reports a clear status and no content", () => {
   expect(ok.out).toContain("row counts");
   expect(ok.out).not.toContain("Client Alpha");
 });
+
+test("an unlinked extra WhatsApp folder is not an error when another account syncs", async () => {
+  const h = tempHome();
+  cleanup = h.cleanup;
+  makeFixture(h.dir);
+  const { mkdirSync } = await import("node:fs");
+  mkdirSync(`${h.dir}/Library/Group Containers/group.net.whatsapp.WhatsAppSMB.shared`, { recursive: true });
+  const quiet = run(["sync", "--once", "--quiet"]);
+  expect(quiet.code).toBe(0);
+  expect(quiet.out).not.toContain("not_linked");
+  expect(run(["sync"]).out).toContain("not_linked"); // still shown when not quiet
+});
