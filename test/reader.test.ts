@@ -288,7 +288,7 @@ test("key and session tables are never read or copied", () => {
 test("the reader only queries whitelisted tables (static check)", () => {
   const src = readFileSync(join(import.meta.dir, "../src/source.ts"), "utf8");
   const tables = [...src.matchAll(/\b(?:FROM|JOIN)\s+([A-Za-z_]+)/g)].map((m) => m[1]);
-  const allowed = new Set(["ZWACHATSESSION", "ZWAMESSAGE", "ZWAGROUPMEMBER", "ZWAMEDIAITEM", "Z_METADATA", "sqlite_master", "pragma_table_info"]);
+  const allowed = new Set(["ZWACHATSESSION", "ZWAMESSAGE", "ZWAGROUPMEMBER", "ZWAMEDIAITEM", "Z_METADATA", "ZWAPROFILEPUSHNAME", "sqlite_master", "pragma_table_info"]);
   for (const t of tables) expect(allowed.has(t!)).toBe(true);
   for (const k of KEY_TABLES) expect(src.includes(`'${k}'`) || src.includes(`"${k}"`)).toBe(false);
 });

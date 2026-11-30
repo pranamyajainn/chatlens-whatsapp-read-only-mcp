@@ -13,10 +13,16 @@ export interface CallMeta {
   chat_ids: string[];
   count: number;
   accounts: string[];
+  /** ask mode: the agent wants a chat the owner hasn't approved yet */
+  needs_approval?: { chat_id: string; chat_name: string };
 }
 
 export type DeviceToServer =
   | { type: "hello"; version: string; accounts: AccountInfo[] }
-  | { type: "result"; id: string; isError: boolean; text: string; meta: CallMeta };
+  | { type: "result"; id: string; isError: boolean; text: string; meta: CallMeta }
+  | { type: "allow_result"; id: string; ok: boolean; text: string };
 
-export type ServerToDevice = { type: "call"; id: string; tool: string; args: Record<string, unknown>; profile: string | null; client: string };
+export type ServerToDevice =
+  | { type: "call"; id: string; tool: string; args: Record<string, unknown>; profile: string | null; client: string }
+  /** The owner clicked Allow on an approval link in the dashboard. Honoured only in ask mode. */
+  | { type: "allow"; id: string; chat_id: string };

@@ -48,24 +48,38 @@ export async function pairDevice(cookie: string, name: string) {
 
 export const enableRemote = (cookie: string, deviceId: string, on = true) => dashPost(cookie, `/dashboard/device/${deviceId}/remote`, { on: on ? "1" : "0" });
 
-export type Answer = { text: string; isError?: boolean; meta?: { chat_ids: string[]; count: number; accounts: string[] } } | null;
+export type Answer = {
+  text: string;
+  isError?: boolean;
+  meta?: { chat_ids: string[]; count: number; accounts: string[]; needs_approval?: { chat_id: string; chat_name: string } };
+} | null;
 
-/** A fake Mac: answers relay calls with `handler`. Returns the socket and the calls it saw. */
-export async function connectDevice(token: string, handler: (c: ServerToDevice) => Answer) {
+type Call = Extract<ServerToDevice, { type: "call" }>;
+type AllowMsg = Extract<ServerToDevice, { type: "allow" }>;
+
+/** A fake Mac: answers relay calls with `handler` (and dashboard approvals with `onAllow`). Returns the socket and the calls it saw. */
+export async function connectDevice(token: string, handler: (c: Call) => Answer, onAllow?: (m: AllowMsg) => { ok: boolean; text: string }) {
   const r = await SELF.fetch(`${BASE}/api/device/connect`, { headers: { upgrade: "websocket", authorization: `Bearer ${token}` } });
-  if (r.status !== 101) return { status: r.status, ws: null, calls: [] as ServerToDevice[] };
+  if (r.status !== 101) return { status: r.status, ws: null, calls: [] as Call[], allows: [] as AllowMsg[] };
   const ws = r.webSocket!;
   ws.accept();
-  const calls: ServerToDevice[] = [];
+  const calls: Call[] = [];
+  const allows: AllowMsg[] = [];
   ws.addEventListener("message", (e) => {
     const m = JSON.parse(String(e.data)) as ServerToDevice;
+    if (m.type === "allow") {
+      allows.push(m);
+      const res = onAllow?.(m) ?? { ok: false, text: "approvals are off" };
+      ws.send(JSON.stringify({ type: "allow_result", id: m.id, ...res }));
+      return;
+    }
     calls.push(m);
     const a = handler(m);
     if (a) ws.send(JSON.stringify({ type: "result", id: m.id, isError: !!a.isError, text: a.text, meta: a.meta ?? { chat_ids: [], count: 0, accounts: [] } }));
   });
   ws.send(JSON.stringify({ type: "hello", version: "test", accounts: [{ account_id: "a1b2c3d4e5f6", label: "Personal", type: "unknown", last_sync_at: null, status: "ok" }] }));
   await new Promise((r) => setTimeout(r, 50));
-  return { status: 101, ws, calls };
+  return { status: 101, ws, calls, allows };
 }
 
 export async function registerClient(name = "Test Client") {

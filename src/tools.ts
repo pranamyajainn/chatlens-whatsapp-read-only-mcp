@@ -20,6 +20,8 @@ export interface ToolResult {
   chatIds: string[];
   count: number;
   accounts: string[];
+  /** ask mode: the agent wants a chat that isn't approved yet */
+  needsApproval?: { chat_id: string; chat_name: string };
 }
 
 export const PAUSED_TEXT = "ChatLens is paused by its owner. No chats can be read until they run `chatlens resume`.";
@@ -54,9 +56,14 @@ const optTime = (a: Args, k: string) => {
   return s === undefined ? undefined : parseTime(s, k);
 };
 
+type ScopedChat = ChatRow & { ar: Archive; label: string };
 interface Scope {
   archives: Archive[];
-  visible: Array<ChatRow & { ar: Archive; label: string }>;
+  /** allowed (and in the profile): content can be read */
+  visible: ScopedChat[];
+  /** chats agents may know exist: = visible in allowlist mode; every chat (in the profile) in ask mode */
+  known: ScopedChat[];
+  ask: boolean;
 }
 
 function scope(ctx: ToolContext, account?: string): Scope {
@@ -67,19 +74,21 @@ function scope(ctx: ToolContext, account?: string): Scope {
     for (const a of archives) if (!keep.includes(a)) a.close();
     archives.splice(0, archives.length, ...keep);
   }
-  const visible = archives.flatMap((ar) => {
+  const ask = loadConfig().access_mode === "ask";
+  const known = archives.flatMap((ar) => {
     const inProfile = ctx.profile ? ar.profileChats(ctx.profile) : null;
     const label = ar.account()?.label ?? ar.accountId;
     return ar
       .chats()
-      .filter((c) => c.allowed === 1 && (!inProfile || inProfile.has(c.chat_id)))
+      .filter((c) => (ask || c.allowed === 1) && (!inProfile || inProfile.has(c.chat_id)))
       .map((c) => ({ ...c, ar, label }));
   });
-  return { archives, visible };
+  const visible = known.filter((c) => c.allowed === 1);
+  return { archives, visible, known, ask };
 }
 
-function pickChat(s: Scope, q: string) {
-  const m = matchChats(s.visible, q);
+function pickChat(s: Scope, q: string, among: ScopedChat[] = s.visible) {
+  const m = matchChats(among, q);
   // The query is not echoed back: output only ever names allowed chats.
   if (!m.length) throw new ToolError("No allowed chat matches that name or id. Use list_chats to see the chats you can read.");
   if (m.length > 1)
@@ -103,13 +112,13 @@ function decodeCursor(s: string): Cursor {
   throw new ToolError("cursor is not valid; use next_cursor from a previous read_chat result");
 }
 
-type Out = { title: string; lines: string[]; notes?: string[]; chatIds: string[] };
+type Out = { title: string; lines: string[]; notes?: string[]; chatIds: string[]; needsApproval?: ToolResult["needsApproval"] };
 
 function listChats(a: Args, s: Scope, tz: string): Out {
   const q = optStr(a, "query")?.toLowerCase();
   const since = optTime(a, "active_since");
   const limit = optInt(a, "limit", 30, 1, 200);
-  const rows = s.visible
+  const rows = s.known
     .filter((c) => (!q || (c.name ?? "").toLowerCase().includes(q)) && (since === undefined || (c.last_message_at ?? 0) >= since))
     .sort((x, y) => (y.last_message_at ?? 0) - (x.last_message_at ?? 0))
     .slice(0, limit);
@@ -117,16 +126,29 @@ function listChats(a: Args, s: Scope, tz: string): Out {
     title: `list_chats: ${rows.length} chat(s). Columns: chat_id | name | type | last message | allowed | account`,
     lines: rows.map(
       (c) =>
-        `${c.chat_id} | ${cleanText(c.name ?? "")} | ${c.type} | ${c.last_message_at ? formatTime(c.last_message_at, tz) : "-"} | allowed | ${cleanText(c.label)}`,
+        `${c.chat_id} | ${cleanText(c.name ?? "")} | ${c.type} | ${c.last_message_at ? formatTime(c.last_message_at, tz) : "-"} | ${c.allowed ? "allowed" : "needs approval"} | ${cleanText(c.label)}`,
     ),
+    notes: s.ask ? ['Chats marked "needs approval": call read_chat on one and ChatLens asks the owner to approve it.'] : [],
     chatIds: rows.map((c) => c.chat_id),
   };
 }
 
-function readChat(a: Args, s: Scope, tz: string): Out {
+function readChat(a: Args, s: Scope, tz: string, transport: ToolContext["transport"]): Out {
   const q = optStr(a, "chat");
   if (!q) throw new ToolError("chat is required (chat id or name)");
-  const chat = pickChat(s, q);
+  const chat = pickChat(s, q, s.known);
+  if (!chat.allowed)
+    return {
+      title: "read_chat: this chat is not shared yet",
+      lines: [`chat: ${cleanText(chat.name ?? "")} (${chat.type}, ${chat.chat_id})`, "Its messages can be read only after the owner approves it."],
+      notes: [
+        transport === "remote"
+          ? "An approval link for the owner follows. Show it to them; after they click Allow, call read_chat again."
+          : `Ask the owner to approve it on their Mac: chatlens allow ${chat.chat_id} (then call read_chat again in about a minute).`,
+      ],
+      chatIds: [chat.chat_id],
+      needsApproval: { chat_id: chat.chat_id, chat_name: chat.name ?? "" },
+    };
   const since = optTime(a, "since");
   const until = optTime(a, "until");
   const limit = optInt(a, "limit", 50, 1, 200);
@@ -213,7 +235,10 @@ function searchMessages(a: Args, s: Scope, tz: string): Out {
   return {
     title: `search_messages: ${kept.length} result(s), best match first. Format: [time] chat | sender: text`,
     lines: kept,
-    notes: cut ? ["Result shortened to stay under about 8,000 tokens. Narrow the search."] : [],
+    notes: [
+      ...(cut ? ["Result shortened to stay under about 8,000 tokens. Narrow the search."] : []),
+      ...(s.ask && s.known.length > s.visible.length ? ["Only approved chats are searched. Use list_chats to find others; read_chat asks the owner to approve one."] : []),
+    ],
     chatIds: [...new Set(top.slice(0, kept.length).map((h) => h.m.chat_id))],
   };
 }
@@ -283,16 +308,16 @@ export function runTool(name: string, args: Args, ctx: ToolContext): ToolResult 
       name === "list_chats"
         ? listChats(args, s, tz)
         : name === "read_chat"
-          ? readChat(args, s, tz)
+          ? readChat(args, s, tz, ctx.transport)
           : name === "search_messages"
             ? searchMessages(args, s, tz)
             : name === "recent_activity"
               ? recentActivity(args, s, tz)
               : listAccounts(s, tz);
-    const count = out.lines.filter((l) => l.startsWith("[")).length || out.lines.length;
+    const count = out.needsApproval ? 0 : out.lines.filter((l) => l.startsWith("[")).length || out.lines.length;
     const accounts = s.archives.map((a) => a.accountId);
-    audit({ ...meta, accounts, chat_ids: out.chatIds, count, ok: true });
-    return { text: wrap(out.title, out.lines, out.notes), isError: false, chatIds: out.chatIds, count, accounts };
+    audit({ ...meta, accounts, chat_ids: out.chatIds, count, ok: !out.needsApproval, error: out.needsApproval ? "needs_approval" : undefined });
+    return { text: wrap(out.title, out.lines, out.notes), isError: false, chatIds: out.chatIds, count, accounts, needsApproval: out.needsApproval };
   } catch (e) {
     const known = e instanceof ToolError;
     audit({ ...meta, accounts: s?.archives.map((a) => a.accountId) ?? [], chat_ids: [], count: 0, ok: false, error: known ? "bad_request" : "internal" });

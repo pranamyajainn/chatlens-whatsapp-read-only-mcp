@@ -186,6 +186,60 @@ describe("email and password accounts", () => {
   });
 });
 
+// ---------- ask mode: approval link in the chat → owner clicks Allow → the Mac allows the chat
+describe("approval links (ask mode)", () => {
+  it("adds a one-hour link, only the owner can open it, Allow reaches the Mac once", async () => {
+    const cookie = await login("ask@example.com");
+    const d = await pairDevice(cookie, "Ask Mac");
+    await enableRemote(cookie, d.deviceId);
+    const conn = await connectDevice(
+      d.token,
+      () => ({ text: "not shared yet", meta: { chat_ids: ["cvendor00001"], count: 0, accounts: [], needs_approval: { chat_id: "cvendor00001", chat_name: "Vendor <Gamma>" } } }),
+      (m) => ({ ok: m.chat_id === "cvendor00001", text: "Allowed. 12 messages synced." }),
+    );
+    sockets.push(conn.ws!);
+    const t = await oauthToken(cookie, { clientName: "Claude" });
+    const r = await callTool(t.access_token, "read_chat", { chat: "Vendor" });
+    const link = /Approval link for the owner \(opens a page with an Allow button\): (\S+)/.exec(r.text)![1]!;
+    expect(link).toMatch(new RegExp(`^${BASE}/approve/[a-f0-9]{32}$`));
+
+    expect((await fetchManual(link)).headers.get("location")).toContain("/login?next=%2Fapprove%2F");
+    const other = await login("someone-else@example.com");
+    expect((await fetchManual(link, { headers: { cookie: other } })).status).toBe(404); // another user's link
+    const page = await (await fetchManual(link, { headers: { cookie } })).text();
+    expect(page).toContain("<b>Claude</b> wants to read the WhatsApp chat <b>Vendor &lt;Gamma&gt;</b> on <b>Ask Mac</b>");
+    const noCsrf = await fetchManual(link, { method: "POST", headers: { cookie, origin: BASE }, body: new URLSearchParams({ action: "allow" }) });
+    expect(noCsrf.status).toBe(403);
+    expect(conn.allows).toHaveLength(0);
+    const done = await fetchManual(link, { method: "POST", headers: { cookie, origin: BASE }, body: new URLSearchParams({ csrf: csrfIn(page), action: "allow" }) });
+    expect(await done.text()).toContain("Allowed. 12 messages synced.");
+    expect(conn.allows).toEqual([{ type: "allow", id: expect.any(String), chat_id: "cvendor00001" }]);
+    expect((await fetchManual(link, { headers: { cookie } })).status).toBe(404); // used once
+    const dash = await (await fetchManual("/dashboard", { headers: { cookie } })).text();
+    expect(dash).toContain("approve_chat");
+  });
+
+  it("Don't allow sends nothing to the Mac; remote off refuses", async () => {
+    const cookie = await login("deny-ask@example.com");
+    const d = await pairDevice(cookie, "Deny Mac");
+    await enableRemote(cookie, d.deviceId);
+    const conn = await connectDevice(d.token, () => ({ text: "x", meta: { chat_ids: [], count: 0, accounts: [], needs_approval: { chat_id: "cx", chat_name: "X" } } }), () => ({ ok: true, text: "Allowed." }));
+    sockets.push(conn.ws!);
+    const t = await oauthToken(cookie);
+    const linkOf = async () => /\/approve\/[a-f0-9]{32}/.exec((await callTool(t.access_token, "read_chat", { chat: "X" })).text)![0];
+    const l1 = await linkOf();
+    const p1 = await (await fetchManual(l1, { headers: { cookie } })).text();
+    const no = await fetchManual(l1, { method: "POST", headers: { cookie, origin: BASE }, body: new URLSearchParams({ csrf: csrfIn(p1), action: "deny" }) });
+    expect(await no.text()).toContain("Not allowed");
+    const l2 = await linkOf();
+    await enableRemote(cookie, d.deviceId, false);
+    const p2 = await (await fetchManual(l2, { headers: { cookie } })).text();
+    const off = await fetchManual(l2, { method: "POST", headers: { cookie, origin: BASE }, body: new URLSearchParams({ csrf: csrfIn(p2), action: "allow" }) });
+    expect(await off.text()).toContain("Remote access is turned off");
+    expect(conn.allows).toHaveLength(0);
+  });
+});
+
 // ---------- T5.2 Durable Object: registry, WebSocket, routing, timeout, offline
 describe("relay Durable Object (T5.2)", () => {
   it("pairs a device with a code; only the right token can connect", async () => {

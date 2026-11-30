@@ -6,6 +6,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { openArchives } from "./archive";
 import { isPaused, loadConfig, saveConfig, writePrivate } from "./config";
+import { syncAll } from "./sync";
 import { chatlensDir } from "./paths";
 import { type AccountInfo, type DeviceToServer, RELAY_PATH, type ServerToDevice } from "./protocol";
 import { agentStatus, installAgent, REMOTE_LABEL, uninstallAgent } from "./service";
@@ -117,8 +118,27 @@ function accounts(): AccountInfo[] {
   });
 }
 
+/** The owner approved a chat from the dashboard: allow it and sync it now. Only in ask mode, only if remote is on. */
+export function allowFromDashboard(msg: Extract<ServerToDevice, { type: "allow" }>): DeviceToServer {
+  const fail = (text: string) => ({ type: "allow_result" as const, id: msg.id, ok: false, text });
+  const cfg = loadConfig();
+  if (!cfg.remote.enabled) return fail("Remote access is turned off on this Mac.");
+  if (isPaused()) return fail("ChatLens is paused on this Mac.");
+  if (cfg.access_mode !== "ask") return fail("This Mac shares only chats allowed on the Mac itself (approvals from the dashboard are off).");
+  const archives = openArchives();
+  try {
+    const ar = archives.find((a) => a.chat(String(msg.chat_id)));
+    if (!ar) return fail("That chat is not on this Mac.");
+    ar.setAllowed(String(msg.chat_id), true);
+  } finally {
+    for (const a of archives) a.close();
+  }
+  const synced = syncAll().filter((r) => r.status === "ok").reduce((n, r) => n + (r.imported ?? 0), 0);
+  return { type: "allow_result", id: msg.id, ok: true, text: synced ? `Allowed. ${synced} messages synced.` : "Allowed. Messages appear within a minute." };
+}
+
 /** Answer one relay call. The Mac's own switches win over anything the server says. */
-export function answer(msg: ServerToDevice): DeviceToServer {
+export function answer(msg: Extract<ServerToDevice, { type: "call" }>): DeviceToServer {
   const base = { type: "result" as const, id: msg.id };
   const cfg = loadConfig();
   const refuse = (text: string) => ({ ...base, isError: true, text, meta: { chat_ids: [], count: 0, accounts: [] } });
@@ -126,7 +146,12 @@ export function answer(msg: ServerToDevice): DeviceToServer {
   if (msg.profile && !cfg.profiles.includes(msg.profile)) return refuse(`Profile "${msg.profile}" does not exist on this Mac. Nothing is shared.`);
   const args = msg.args && typeof msg.args === "object" && !Array.isArray(msg.args) ? msg.args : {};
   const r = runTool(String(msg.tool), args, { transport: "remote", profile: msg.profile ?? undefined, client: String(msg.client ?? "remote") });
-  return { ...base, isError: r.isError, text: r.text, meta: { chat_ids: r.chatIds, count: r.count, accounts: r.accounts } };
+  return {
+    ...base,
+    isError: r.isError,
+    text: r.text,
+    meta: { chat_ids: r.chatIds, count: r.count, accounts: r.accounts, ...(r.needsApproval ? { needs_approval: r.needsApproval } : {}) },
+  };
 }
 
 /** Keep one outbound WebSocket open while remote is enabled. Reconnects with exponential backoff + jitter. */
@@ -159,6 +184,7 @@ export async function runRemote(opts: { signal?: AbortSignal; minBackoffMs?: num
           return;
         }
         if (msg.type === "call") ws.send(JSON.stringify(answer(msg)));
+        else if (msg.type === "allow") ws.send(JSON.stringify(allowFromDashboard(msg)));
       };
       ws.onclose = () => {
         clearInterval(ping);

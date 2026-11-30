@@ -55,7 +55,7 @@ for (const variant of ["personal", "business"] as Variant[]) {
         const group = await run("read_chat", { chat: env.ids.group });
         expect(group.text).toContain("Member One: Team, deadline Friday hai");
         expect(group.text).toContain("[voice note 0:42]");
-        expect(group.text).toContain(`+91 00xxx xx${variant === "business" ? 2 : 1}13: Kya update hai?`); // no name → masked number
+        expect(group.text).toContain("] Teen: Kya update hai?"); // not a saved contact → their WhatsApp profile name
 
         const search = await run("search_messages", { query: MARKERS.hindi });
         expect(search.text).toContain(MARKERS.hindi);

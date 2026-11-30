@@ -10,6 +10,8 @@ export interface Config {
   show_numbers: boolean;
   profiles: string[];
   http_port: number;
+  /** "allowlist": only allowed chats exist for agents. "ask": agents see every chat's name and must get the owner's approval to read one. */
+  access_mode: "allowlist" | "ask";
   remote: { url?: string; enabled: boolean; device_id?: string; device_name?: string };
   /** source folder → account id last seen there (account switch detection) */
   sources: Record<string, string>;
@@ -22,6 +24,7 @@ const DEFAULTS: Config = {
   show_numbers: false,
   profiles: [],
   http_port: 8765,
+  access_mode: "allowlist",
   remote: { enabled: false },
   sources: {},
 };

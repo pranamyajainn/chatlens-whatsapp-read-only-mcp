@@ -39,6 +39,14 @@ chatlens allow "Rahul"         # by name (or part of it) or by chat id
 chatlens deny "Rahul"          # stops access and deletes that chat's messages from the archive
 ```
 
+## 3b. Let agents ask for chats (ask mode)
+
+```bash
+chatlens access ask        # agents see the names of all your chats
+chatlens access allowlist  # back to: agents see only chats you allowed
+```
+In ask mode, when an agent wants a chat you haven't approved, its answer includes a link. Open it, check the chat name, click **Allow**. The chat syncs in seconds and the agent can read it. Messages are never readable without your approval; names of your chats are.
+
 ## 4. Keep clients apart with profiles
 
 A profile is a named set of chats. An agent connected to a profile sees only those chats, even in search.

@@ -313,6 +313,27 @@ ${devices.map((d) => `<label><input type="checkbox" name="device" value="${esc(d
   return redirect(redirectTo);
 }
 
+// ---------- ask mode: the owner approves one chat for one app
+async function approvePage(req: Request, env: Env, url: URL, userId: string | null, id: string) {
+  if (!userId) return redirect(`/login?next=${encodeURIComponent(url.pathname)}`);
+  const h = hub(env, userId);
+  const a = await h.getApproval(id);
+  if (!a) return page("Approval", "<p>This approval link expired or was already used. Ask the app again to get a new one.</p>", 404);
+  if (req.method === "POST") {
+    const form = await req.formData();
+    if (!(await checkForm(req, env, userId, form))) return page("Error", "<p>Form expired. Open the link again.</p>", 403);
+    const r = await h.decideApproval(id, form.get("action") === "allow");
+    return page(r.isError ? "Not allowed" : "Done", `<p>${esc(r.text)}</p>${r.isError ? "" : `<p>Go back to ${esc(a.client)} and ask again.</p>`}`, r.isError ? 409 : 200);
+  }
+  return page(
+    "Allow this chat?",
+    `<p><b>${esc(a.client)}</b> wants to read the WhatsApp chat <b>${esc(a.chatName)}</b> on <b>${esc(a.deviceName)}</b>.</p>
+<p class="note">If you allow it, apps connected to ChatLens can read every message in this chat (read-only) until you remove it on the Mac with <code>chatlens deny</code>. Whatever they read goes to that app's company.</p>
+<form method="post"><input type="hidden" name="csrf" value="${esc(await csrfFor(env, userId))}">
+<p><button name="action" value="allow">Allow</button> <button name="action" value="deny">Don't allow</button></p></form>`,
+  );
+}
+
 // ---------- device pairing + relay
 async function pairStart(req: Request, env: Env, url: URL) {
   let b: { device_id?: string; name?: string; token_hash?: string };
@@ -386,6 +407,8 @@ export const webHandler = {
     if (p === "/logout") return redirect("/", { "set-cookie": cookie(SESSION, "", url, 0) });
     const userId = await sessionUser(req, env);
     if (p === "/authorize") return authorize(req, env, url, userId);
+    const appr = /^\/approve\/([a-f0-9]{32})$/.exec(p);
+    if (appr) return approvePage(req, env, url, userId, appr[1]!);
     if (p === "/dashboard" || p.startsWith("/dashboard/")) {
       if (!userId) return redirect(`/login?next=${encodeURIComponent("/dashboard")}`);
       if (req.method === "POST") return dashboardPost(req, env, url, userId);

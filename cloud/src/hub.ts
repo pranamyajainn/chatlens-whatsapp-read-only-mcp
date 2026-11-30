@@ -38,6 +38,18 @@ export interface ToolAnswer {
   isError: boolean;
 }
 
+/** A pending "may this app read this chat?" question for the owner. Deleted once answered, or after an hour. */
+export interface Approval {
+  id: string;
+  deviceId: string;
+  deviceName: string;
+  chatId: string;
+  chatName: string;
+  client: string;
+  created: number;
+}
+const APPROVAL_TTL_MS = 3_600_000;
+
 const TOOL_NAMES = REMOTE_TOOLS.map((t) => t.name);
 const MAX_ACTIVITY = 500;
 
@@ -113,12 +125,13 @@ export class UserHub extends DurableObject<Env> {
     } catch {
       return;
     }
-    if (msg.type === "result") {
+    if (msg.type === "result" || msg.type === "allow_result") {
       const p = this.pending.get(msg.id);
       if (!p) return;
       clearTimeout(p.timer);
       this.pending.delete(msg.id);
-      p.resolve({ text: String(msg.text), isError: !!msg.isError, meta: msg.meta });
+      if (msg.type === "result") p.resolve({ text: String(msg.text), isError: !!msg.isError, meta: msg.meta });
+      else p.resolve({ text: String(msg.text), isError: !msg.ok });
     } else if (msg.type === "hello") {
       const [id] = this.ctx.getTags(ws);
       const all = await this.load();
@@ -154,28 +167,57 @@ export class UserHub extends DurableObject<Env> {
     return recent.length > Number(this.env.RATE_LIMIT_PER_MIN || 120);
   }
 
-  private relay(d: Device, tool: string, args: Record<string, unknown>, props: GrantProps): Promise<ToolAnswer & { meta?: CallMeta }> {
-    if (!d.remoteEnabled) return Promise.resolve({ isError: true, text: `Remote access is turned off for "${d.name}" in the ChatLens dashboard.` });
+  /** Send one message to a Mac and wait for its answer (same id), or time out. */
+  private ask(d: Device, msg: ServerToDevice): Promise<ToolAnswer & { meta?: CallMeta }> {
     const ws = this.ctx.getWebSockets(d.id)[0];
     if (!ws) {
       const seen = d.lastSeen ? new Date(d.lastSeen).toISOString() : "never";
       return Promise.resolve({ isError: true, text: `Device "${d.name}" is offline (last seen ${seen}). Check that the Mac is awake and remote is enabled on it.` });
     }
-    const id = crypto.randomUUID();
     const timeout = Number(this.env.RELAY_TIMEOUT_MS || 20_000);
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
-        this.pending.delete(id);
+        this.pending.delete(msg.id);
         resolve({ isError: true, text: `Device "${d.name}" did not answer within ${Math.round(timeout / 1000)} seconds.` });
       }, timeout);
-      this.pending.set(id, { resolve, timer });
-      const msg: ServerToDevice = { type: "call", id, tool, args, profile: props.profile, client: props.clientName };
+      this.pending.set(msg.id, { resolve, timer });
       ws.send(JSON.stringify(msg));
     });
   }
 
+  async getApproval(id: string): Promise<Approval | null> {
+    const a = await this.ctx.storage.get<Approval>(`approval:${id}`);
+    if (!a) return null;
+    if (Date.now() - a.created > APPROVAL_TTL_MS) {
+      await this.ctx.storage.delete(`approval:${id}`);
+      return null;
+    }
+    return a;
+  }
+
+  /** The owner clicked Allow or Deny on the approval page. Allow is passed to the Mac, which decides for itself. */
+  async decideApproval(id: string, allow: boolean): Promise<ToolAnswer> {
+    const a = await this.getApproval(id);
+    if (!a) return { isError: true, text: "This approval link expired or was already used." };
+    await this.ctx.storage.delete(`approval:${id}`);
+    if (!allow) return { isError: false, text: `Not allowed. ${a.client} still can't read that chat.` };
+    const d = (await this.load()).find((x) => x.id === a.deviceId);
+    if (!d) return { isError: true, text: "That Mac is no longer paired." };
+    if (!d.remoteEnabled) return { isError: true, text: `Remote access is turned off for "${d.name}" in the dashboard.` };
+    const r = await this.ask(d, { type: "allow", id: crypto.randomUUID(), chat_id: a.chatId });
+    const log = await this.activity();
+    log.push({ ts: Date.now(), client: a.client, tool: "approve_chat", device: d.name, accounts: [], chat_ids: [a.chatId], count: 0, ok: !r.isError });
+    await this.ctx.storage.put("activity", log.slice(-MAX_ACTIVITY));
+    return { isError: r.isError, text: r.text };
+  }
+
+  private relay(d: Device, tool: string, args: Record<string, unknown>, props: GrantProps): Promise<ToolAnswer & { meta?: CallMeta }> {
+    if (!d.remoteEnabled) return Promise.resolve({ isError: true, text: `Remote access is turned off for "${d.name}" in the ChatLens dashboard.` });
+    return this.ask(d, { type: "call", id: crypto.randomUUID(), tool, args, profile: props.profile, client: props.clientName });
+  }
+
   /** A remote MCP tool call, already authorized by OAuth for this user. */
-  async call(props: GrantProps, clientId: string, tool: string, rawArgs: unknown): Promise<ToolAnswer> {
+  async call(props: GrantProps, clientId: string, tool: string, rawArgs: unknown, origin = ""): Promise<ToolAnswer> {
     // Defense in depth: this object belongs to one user; the token's user must match.
     if (this.ctx.id.name !== undefined && props.userId !== this.ctx.id.name) return { isError: true, text: "Wrong account." };
     if (this.limited(clientId)) return { isError: true, text: "Too many requests for this connection. Try again in a minute." };
@@ -202,6 +244,23 @@ export class UserHub extends DurableObject<Env> {
     if (!targets.length) return { isError: true, text: "No paired Mac is in this connection's scope." };
 
     const answers = await Promise.all(targets.map((d) => this.relay(d, tool, rest, props)));
+    // Ask mode: the Mac says the agent wants an unapproved chat → make a one-hour approval link for the owner.
+    for (const [i, a] of answers.entries()) {
+      const need = a.meta?.needs_approval;
+      if (!need) continue;
+      const d = targets[i]!;
+      const approval: Approval = {
+        id: [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""),
+        deviceId: d.id,
+        deviceName: d.name,
+        chatId: String(need.chat_id),
+        chatName: String(need.chat_name).slice(0, 200),
+        client: props.clientName,
+        created: Date.now(),
+      };
+      await this.ctx.storage.put(`approval:${approval.id}`, approval);
+      a.text += `\n\nApproval link for the owner (opens a page with an Allow button): ${origin}/approve/${approval.id}`;
+    }
     const log = await this.activity();
     targets.forEach((d, i) => {
       const a = answers[i]!;

@@ -23,6 +23,7 @@ const USAGE = `chatlens ${VERSION}: read-only access to the WhatsApp chats you a
   chatlens profile create|add|remove|list [name] [chat...]
   chatlens account list | label <account> <label>
   chatlens sync [--once|--loop]
+  chatlens access [ask|allowlist]    ask = agents may request chats, you approve each
   chatlens pause | resume            kill switch for every transport
   chatlens activity [--limit n]      local audit log
   chatlens mcp [--profile p] [--account a]
@@ -210,6 +211,18 @@ export async function main(argv: string[]): Promise<number> {
         console.log(`${a.account_id}  "${a.label}"  type ${a.account_type}  status ${a.status}`);
         ar.close();
       }
+      return 0;
+    }
+    case "access": {
+      const cfg = loadConfig();
+      if (sub === "ask" || sub === "allowlist") saveConfig({ ...cfg, access_mode: sub });
+      const mode = sub === "ask" || sub === "allowlist" ? sub : cfg.access_mode;
+      console.log(
+        mode === "ask"
+          ? "Access mode: ask. Agents see the names of all chats; to read one they need your approval (a link in the chat, or chatlens allow)."
+          : "Access mode: allowlist. Agents see only chats you allowed with chatlens allow.",
+      );
+      if (sub && sub !== "ask" && sub !== "allowlist") throw new CliError("usage: chatlens access [ask|allowlist]");
       return 0;
     }
     case "pause":

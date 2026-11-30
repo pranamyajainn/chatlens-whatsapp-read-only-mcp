@@ -14,7 +14,7 @@ type Rpc = { jsonrpc: "2.0"; id?: string | number | null; method?: string; param
 const reply = (id: Rpc["id"], result: unknown) => ({ jsonrpc: "2.0", id, result });
 const fail = (id: Rpc["id"], code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
-async function handle(msg: Rpc, props: GrantProps, clientId: string, env: Env): Promise<object | null> {
+async function handle(msg: Rpc, props: GrantProps, clientId: string, env: Env, origin: string): Promise<object | null> {
   if (msg?.jsonrpc !== "2.0" || typeof msg.method !== "string") return fail(msg?.id, -32600, "Invalid request");
   if (msg.id === undefined) return null; // notification (e.g. notifications/initialized)
   switch (msg.method) {
@@ -33,7 +33,7 @@ async function handle(msg: Rpc, props: GrantProps, clientId: string, env: Env): 
       return reply(msg.id, { tools: REMOTE_TOOLS });
     case "tools/call": {
       const hub = env.USER_HUB.get(env.USER_HUB.idFromName(props.userId));
-      const r = await hub.call(props, clientId, String(msg.params?.name ?? ""), msg.params?.arguments ?? {});
+      const r = await hub.call(props, clientId, String(msg.params?.name ?? ""), msg.params?.arguments ?? {}, origin);
       return reply(msg.id, { content: [{ type: "text", text: r.text }], isError: r.isError });
     }
     default:
@@ -53,7 +53,7 @@ export const mcpApi = {
       return Response.json(fail(null, -32700, "Parse error"), { status: 400 });
     }
     if (Array.isArray(body)) return Response.json(fail(null, -32600, "Batching is not supported"), { status: 400 });
-    const out = await handle(body, props, ctx.auth?.clientId ?? props.clientName, env);
+    const out = await handle(body, props, ctx.auth?.clientId ?? props.clientName, env, new URL(req.url).origin);
     return out ? Response.json(out) : new Response(null, { status: 202 });
   },
 };
