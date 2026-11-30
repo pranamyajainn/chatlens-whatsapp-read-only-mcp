@@ -127,6 +127,65 @@ describe("OAuth 2.1 (T5.1)", () => {
   });
 });
 
+// ---------- email + password sign-in (works on the public workers.dev link with no outside setup)
+describe("email and password accounts", () => {
+  const PUB = "https://chatlens.example.workers.dev";
+  const form = (fields: Record<string, string>) => ({ method: "POST", headers: { origin: PUB }, body: new URLSearchParams(fields) });
+
+  it("sign up, sign in, wrong password, duplicate email, stored as a hash only", async () => {
+    const page = await (await fetchManual(`${PUB}/login`)).text();
+    expect(page).toContain('name="password"');
+    expect(page).not.toContain("Development login");
+    expect((await fetchManual(`${PUB}/signup`, form({ email: "biz@example.com", password: "short" }))).status).toBe(400);
+    const up = await fetchManual(`${PUB}/signup`, form({ email: "Biz@Example.com", password: "correct horse battery", next: "/dashboard" }));
+    expect(up.status).toBe(302);
+    const cookie = up.headers.get("set-cookie")!;
+    expect(cookie).toContain("Secure");
+    expect((await fetchManual(`${PUB}/dashboard`, { headers: { cookie: cookie.split(";")[0]! } })).status).toBe(200);
+    expect(await (await fetchManual(`${PUB}/signup`, form({ email: "biz@example.com", password: "another long one" }))).text()).toContain("exists");
+    const stored = (await env.DATA.get("email:biz@example.com"))!;
+    expect(stored).toContain("pbkdf2$100000$");
+    expect(stored).not.toContain("correct horse");
+    const bad = await fetchManual(`${PUB}/login`, form({ email: "biz@example.com", password: "wrong password!" }));
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain("Wrong email or password");
+    expect(await (await fetchManual(`${PUB}/login`, form({ email: "nobody@example.com", password: "whatever123" }))).text()).toContain("Wrong email or password");
+    const ok = await fetchManual(`${PUB}/login`, form({ email: "biz@example.com", password: "correct horse battery", next: "/dashboard" }));
+    expect(ok.status).toBe(302);
+    expect(ok.headers.get("location")).toBe("/dashboard");
+  });
+
+  it("locks an email after 10 wrong passwords; cross-site posts are refused", async () => {
+    await fetchManual(`${PUB}/signup`, form({ email: "lock@example.com", password: "right password 1" }));
+    let last = "";
+    for (let i = 0; i < 11; i++) last = await (await fetchManual(`${PUB}/login`, form({ email: "lock@example.com", password: `nope ${i}` }))).text();
+    expect(last).toContain("Too many tries");
+    expect(await (await fetchManual(`${PUB}/login`, form({ email: "lock@example.com", password: "right password 1" }))).text()).toContain("Too many tries");
+    const cross = await fetchManual(`${PUB}/login`, { method: "POST", headers: { origin: "https://evil.example" }, body: new URLSearchParams({ email: "lock@example.com", password: "x" }) });
+    expect(cross.status).toBe(403);
+  });
+
+  it("the sign-in tab from claude.ai returns to the consent page after sign-up", async () => {
+    const { client_id } = await registerClient("Claude");
+    const { url } = await authorizeUrl(client_id);
+    const anon = await fetchManual(url);
+    const loginUrl = anon.headers.get("location")!;
+    const next = new URL(loginUrl, BASE).searchParams.get("next")!;
+    const up = await fetchManual(`${BASE}/signup`, { method: "POST", headers: { origin: BASE }, body: new URLSearchParams({ email: "new@example.com", password: "a long password", next }) });
+    expect(up.headers.get("location")).toBe(next);
+    const consent = await (await fetchManual(next, { headers: { cookie: up.headers.get("set-cookie")!.split(";")[0]! } })).text();
+    expect(consent).toContain("Claude");
+    expect(consent).toContain("Allow read-only access");
+  });
+
+  it("delete account frees the email", async () => {
+    const up = await fetchManual(`${BASE}/signup`, { method: "POST", headers: { origin: BASE }, body: new URLSearchParams({ email: "gone@example.com", password: "a long password" }) });
+    const cookie = up.headers.get("set-cookie")!.split(";")[0]!;
+    await dashPost(cookie, "/dashboard/delete-account", { confirm: "yes" });
+    expect(await env.DATA.get("email:gone@example.com")).toBeNull();
+  });
+});
+
 // ---------- T5.2 Durable Object: registry, WebSocket, routing, timeout, offline
 describe("relay Durable Object (T5.2)", () => {
   it("pairs a device with a code; only the right token can connect", async () => {

@@ -1,7 +1,7 @@
 // Everything that is not /mcp: login, dashboard, OAuth consent, device pairing, device WebSocket.
 import { RELAY_PATH } from "../../src/protocol";
 import type { GrantProps } from "./hub";
-import { cookies, esc, isLocalhost, pairingCode, sha256, sign, unsign } from "./util";
+import { cookies, esc, hashPassword, isLocalhost, overLimit, pairingCode, sha256, sign, unsign, verifyPassword } from "./util";
 
 const SESSION = "cl_s";
 const STATE = "cl_state";
@@ -54,7 +54,54 @@ async function checkForm(req: Request, env: Env, userId: string, form: FormData)
   return (await unsign(env.SESSION_SECRET, String(form.get("csrf") ?? ""))) === `csrf|${userId}`;
 }
 
-// ---------- login
+// ---------- login: email + password (works with no outside setup); Google when GOOGLE_CLIENT_ID is set
+const EMAIL_RE = /^[^\s|@]{1,64}@[^\s|@]{1,190}\.[^\s|@]{2,}$/;
+const MIN_PASSWORD = 10;
+// Checked when the email is unknown, so a wrong email takes as long as a wrong password.
+const DUMMY_HASH = "pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+function passwordForm(kind: "login" | "signup", next: string, error = "") {
+  const other = kind === "login" ? "signup" : "login";
+  return page(
+    kind === "login" ? "Sign in" : "Create your account",
+    `${error ? `<p class="note">${esc(error)}</p>` : ""}
+<form method="post" action="/${kind}"><input type="hidden" name="next" value="${esc(next)}">
+<p><label>Email<br><input name="email" type="email" required autocomplete="email" maxlength="254"></label></p>
+<p><label>Password${kind === "signup" ? ` (at least ${MIN_PASSWORD} characters)` : ""}<br>
+<input name="password" type="password" required minlength="${kind === "signup" ? MIN_PASSWORD : 1}" autocomplete="${kind === "signup" ? "new-password" : "current-password"}"></label></p>
+<p><button>${kind === "login" ? "Sign in" : "Create account"}</button></p></form>
+<p><a href="/${other}?next=${encodeURIComponent(next)}">${kind === "login" ? "New here? Create an account" : "Already have an account? Sign in"}</a></p>`,
+    error ? 400 : 200,
+  );
+}
+
+async function passwordPost(req: Request, env: Env, url: URL, kind: "login" | "signup") {
+  const origin = req.headers.get("origin");
+  if (origin && origin !== url.origin) return page("Error", "<p>Wrong origin.</p>", 403);
+  const form = await req.formData();
+  const next = safeNext(String(form.get("next") ?? ""));
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  const password = String(form.get("password") ?? "");
+  const ip = req.headers.get("cf-connecting-ip") ?? "local";
+  if (!EMAIL_RE.test(email)) return passwordForm(kind, next, "Enter a valid email address.");
+  if (kind === "signup") {
+    if (await overLimit(env.DATA, `signup:${ip}`, 10, 3600)) return passwordForm(kind, next, "Too many new accounts from here. Try again in an hour.");
+    if (password.length < MIN_PASSWORD) return passwordForm(kind, next, `Use at least ${MIN_PASSWORD} characters.`);
+    if (await env.DATA.get(`email:${email}`)) return passwordForm(kind, next, "An account with this email exists. Sign in instead.");
+    const userId = `e-${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+    await env.DATA.put(`email:${email}`, JSON.stringify({ userId, hash: await hashPassword(password) }));
+    await env.DATA.put(`user:${userId}`, JSON.stringify({ id: userId, email, created_at: Date.now() }));
+    return startSession(userId, url, env, next);
+  }
+  if (await overLimit(env.DATA, `login:${email}`, 10)) return passwordForm(kind, next, "Too many tries. Wait 15 minutes and try again.");
+  const raw = await env.DATA.get(`email:${email}`);
+  const rec = raw ? (JSON.parse(raw) as { userId: string; hash: string }) : null;
+  const ok = await verifyPassword(password, rec?.hash ?? DUMMY_HASH);
+  if (!rec || !ok) return passwordForm(kind, next, "Wrong email or password.");
+  await env.DATA.delete(`rl:login:${email}`);
+  return startSession(rec.userId, url, env, next);
+}
+
 async function login(env: Env, url: URL) {
   const next = safeNext(url.searchParams.get("next"));
   const parts: string[] = [];
@@ -62,8 +109,8 @@ async function login(env: Env, url: URL) {
   if (devLoginAllowed(env, url))
     parts.push(`<form method="post" action="/login/dev"><p class="note">Development login (localhost only).</p>
 <input type="hidden" name="next" value="${esc(next)}"><input name="email" type="email" required placeholder="you@example.com"> <button>Sign in (dev)</button></form>`);
-  if (!parts.length) parts.push("<p>Sign-in is not configured on this server yet.</p>");
-  return page("Sign in", parts.join(""));
+  if (parts.length) return page("Sign in", `${parts.join("")}<p><a href="/login/email?next=${encodeURIComponent(next)}">Sign in with email and password</a></p>`);
+  return passwordForm("login", next);
 }
 
 async function googleStart(env: Env, url: URL) {
@@ -199,6 +246,8 @@ async function dashboardPost(req: Request, env: Env, url: URL, userId: string) {
     for (const g of (await env.OAUTH_PROVIDER.listUserGrants(userId)).items) await env.OAUTH_PROVIDER.revokeGrant(g.id, userId);
     for (const d of await h.listDevices()) await env.DATA.delete(`device:${d.id}`);
     await h.deleteAll();
+    const user = await env.DATA.get(`user:${userId}`);
+    if (user) await env.DATA.delete(`email:${(JSON.parse(user) as { email: string }).email}`);
     await env.DATA.delete(`user:${userId}`);
     return redirect("/?deleted=1", { "set-cookie": cookie(SESSION, "", url, 0) });
   }
@@ -320,7 +369,11 @@ export const webHandler = {
     if (p === "/api/pair/start" && req.method === "POST") return pairStart(req, env, url);
     if (p === "/api/pair/status") return pairStatus(env, url);
     if (p === "/privacy") return page("Privacy", PRIVACY);
+    if (p === "/login" && req.method === "POST") return passwordPost(req, env, url, "login");
     if (p === "/login") return login(env, url);
+    if (p === "/login/email") return passwordForm("login", safeNext(url.searchParams.get("next")));
+    if (p === "/signup" && req.method === "POST") return passwordPost(req, env, url, "signup");
+    if (p === "/signup") return passwordForm("signup", safeNext(url.searchParams.get("next")));
     if (p === "/login/google") return googleStart(env, url);
     if (p === "/auth/google/callback") return googleCallback(req, env, url);
     if (p === "/login/dev" && req.method === "POST") {

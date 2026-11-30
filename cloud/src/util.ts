@@ -51,3 +51,33 @@ export function pairingCode(): string {
 }
 
 export const isLocalhost = (url: URL) => url.hostname === "localhost" || url.hostname === "127.0.0.1";
+
+// ---------- passwords: PBKDF2-SHA256 with a per-user salt (100,000 iterations is the Workers maximum)
+const ITERATIONS = 100_000;
+const toB64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b instanceof Uint8Array ? b : new Uint8Array(b))));
+const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+async function derive(password: string, salt: Uint8Array, iterations: number) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  return crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, k, 256);
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return `pbkdf2$${ITERATIONS}$${toB64(salt)}$${toB64(await derive(password, salt, ITERATIONS))}`;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [alg, iter, salt, hash] = stored.split("$");
+  if (alg !== "pbkdf2" || !iter || !salt || !hash) return false;
+  const got = new Uint8Array(await derive(password, fromB64(salt), Number(iter)));
+  const want = fromB64(hash);
+  return got.byteLength === want.byteLength && crypto.subtle.timingSafeEqual(got, want);
+}
+
+/** Counts attempts for `key` in KV; true once `max` is passed within the window (KV TTL minimum is 60 s). */
+export async function overLimit(kv: KVNamespace, key: string, max: number, windowS = 900): Promise<boolean> {
+  const n = Number((await kv.get(`rl:${key}`)) ?? 0) + 1;
+  await kv.put(`rl:${key}`, String(n), { expirationTtl: Math.max(60, windowS) });
+  return n > max;
+}
