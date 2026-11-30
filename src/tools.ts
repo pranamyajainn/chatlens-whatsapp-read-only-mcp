@@ -89,10 +89,11 @@ function scope(ctx: ToolContext, account?: string): Scope {
 
 function pickChat(s: Scope, q: string, among: ScopedChat[] = s.visible) {
   const m = matchChats(among, q);
-  // The query is not echoed back: output only ever names allowed chats.
-  if (!m.length) throw new ToolError("No allowed chat matches that name or id. Use list_chats to see the chats you can read.");
+  const kind = s.ask && among === s.known ? "chat" : "allowed chat";
+  // The query is not echoed back: output only ever names chats this scope may name.
+  if (!m.length) throw new ToolError(`No ${kind} matches that name or id. Use list_chats to see the chats you can read.`);
   if (m.length > 1)
-    throw new ToolError(`${m.length} allowed chats match. Use a chat id: ${m.map((c) => `${c.chat_id} (${cleanText(c.name ?? "")})`).join(", ")}`);
+    throw new ToolError(`${m.length} ${kind}s match. Use a chat id: ${m.map((c) => `${c.chat_id} (${cleanText(c.name ?? "")})`).join(", ")}`);
   return m[0]!;
 }
 

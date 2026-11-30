@@ -206,5 +206,9 @@ export function matchChats<T extends { chat_id: string; name: string | null }>(c
   const lq = q.toLowerCase();
   const exact = chats.filter((c) => (c.name ?? "").toLowerCase() === lq);
   if (exact.length) return exact;
-  return chats.filter((c) => (c.name ?? "").toLowerCase().includes(lq));
+  const sub = chats.filter((c) => (c.name ?? "").toLowerCase().includes(lq));
+  if (sub.length) return sub;
+  // Word match: "Acme Team Ops" finds "Acme-Team <> Ops" (names often carry symbols or emoji).
+  const words = lq.match(/[\p{L}\p{N}]+/gu) ?? [];
+  return words.length ? chats.filter((c) => words.every((w) => (c.name ?? "").toLowerCase().includes(w))) : [];
 }

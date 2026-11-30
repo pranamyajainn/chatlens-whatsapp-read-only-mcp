@@ -40,6 +40,11 @@ test("ask mode: names visible, content only after approval", () => {
   expect(search.text).not.toContain(MARKERS.denied);
   expect(search.text).toContain("Only approved chats are searched");
   expect(call("recent_activity", { since: "30d", per_chat: 50 }).text).not.toContain(MARKERS.denied);
+  // Agents name chats loosely: every word must appear, symbols and word order in between don't matter.
+  const loose = call("read_chat", { chat: "group delta project" });
+  expect(loose.text).not.toContain("No chat matches");
+  expect(loose.needsApproval?.chat_name ?? loose.text).toContain("Project Delta Group");
+  expect(call("read_chat", { chat: "no such chat anywhere" }).text).toContain("No chat matches");
   // The owner approves on the Mac → readable.
   const ar = new Archive(env.accountId);
   ar.setAllowed(env.ids.vendor, true);

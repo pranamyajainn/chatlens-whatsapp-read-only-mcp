@@ -69,7 +69,9 @@ export class UserHub extends DurableObject<Env> {
   private save(d: Device[]) {
     return this.ctx.storage.put("devices", d);
   }
-  private online = (id: string) => this.ctx.getWebSockets(id).length > 0;
+  // A socket the hub closed stays listed until the Mac confirms; a dead Mac never does. Use open ones only.
+  private live = (id: string) => this.ctx.getWebSockets(id).filter((ws) => ws.readyState === WebSocket.OPEN);
+  private online = (id: string) => this.live(id).length > 0;
 
   async registerDevice(d: { id: string; name: string; tokenHash: string }) {
     const all = (await this.load()).filter((x) => x.id !== d.id);
@@ -169,7 +171,7 @@ export class UserHub extends DurableObject<Env> {
 
   /** Send one message to a Mac and wait for its answer (same id), or time out. */
   private ask(d: Device, msg: ServerToDevice): Promise<ToolAnswer & { meta?: CallMeta }> {
-    const ws = this.ctx.getWebSockets(d.id)[0];
+    const ws = this.live(d.id).at(-1);
     if (!ws) {
       const seen = d.lastSeen ? new Date(d.lastSeen).toISOString() : "never";
       return Promise.resolve({ isError: true, text: `Device "${d.name}" is offline (last seen ${seen}). Check that the Mac is awake and remote is enabled on it.` });
@@ -181,7 +183,13 @@ export class UserHub extends DurableObject<Env> {
         resolve({ isError: true, text: `Device "${d.name}" did not answer within ${Math.round(timeout / 1000)} seconds.` });
       }, timeout);
       this.pending.set(msg.id, { resolve, timer });
-      ws.send(JSON.stringify(msg));
+      try {
+        ws.send(JSON.stringify(msg));
+      } catch {
+        clearTimeout(timer);
+        this.pending.delete(msg.id);
+        resolve({ isError: true, text: `Device "${d.name}" just disconnected. Try again in a few seconds.` });
+      }
     });
   }
 

@@ -16,6 +16,7 @@ import {
   oauthToken,
   pairDevice,
   registerClient,
+  sha256hex,
 } from "./helpers";
 
 const SECRET = "SECRET-CONTENT-7c1f fixture message text";
@@ -280,6 +281,42 @@ describe("relay Durable Object (T5.2)", () => {
     sockets.push(s.ws!);
     const slow = await callTool(t.access_token, "list_chats", { device: "Silent Mac" });
     expect(slow.text).toContain('Device "Silent Mac" did not answer within 1 seconds');
+  });
+
+  it("a Mac that reconnects is reached on its new connection, not the closed one", async () => {
+    const cookie = await login("reconnect@example.com");
+    const dev = await onlineDevice(cookie, "Laptop", () => "old connection");
+    // The connector restarts: a new socket arrives while the old one is still closing (its process died).
+    const fresh = await connectDevice(dev.token, () => ({ text: "new connection" }));
+    sockets.push(fresh.ws!);
+    const t = await oauthToken(cookie);
+    const r = await callTool(t.access_token, "list_chats");
+    expect(r).toMatchObject({ isError: false, text: "new connection" });
+    expect(dev.calls).toHaveLength(0);
+  });
+
+  it("skips a connection the hub closed but a dead Mac never confirmed", async () => {
+    const cookie = await login("stale@example.com");
+    const dev = await onlineDevice(cookie, "Laptop", () => "old connection");
+    const stub = env.USER_HUB.get(env.USER_HUB.idFromName("dev-stale@example.com"));
+    const hash = await sha256hex(dev.token);
+    const out = await runInDurableObject(stub, async (hub, state) => {
+      // Same tick: the hub closes the old socket and accepts the new one; the old close is not confirmed yet.
+      const res = await hub.fetch(new Request(`${BASE}/`, { headers: { upgrade: "websocket", "x-device-id": dev.deviceId, "x-token-hash": hash } }));
+      const ws = res.webSocket!;
+      ws.accept();
+      ws.addEventListener("message", (e) => {
+        const m = JSON.parse(String(e.data)) as { id: string };
+        ws.send(JSON.stringify({ type: "result", id: m.id, isError: false, text: "new connection", meta: { chat_ids: [], count: 0, accounts: [] } }));
+      });
+      const listed = state.getWebSockets(dev.deviceId).length;
+      const props = { userId: "dev-stale@example.com", devices: "all" as const, profile: null, clientName: "t" };
+      const answer = await hub.call(props, "c-stale", "list_chats", {});
+      ws.close();
+      return { listed, answer };
+    });
+    expect(out.listed).toBe(2); // the closing one is still listed: this is the case from the real Mac
+    expect(out.answer).toMatchObject({ isError: false, text: "new connection" });
   });
 });
 
