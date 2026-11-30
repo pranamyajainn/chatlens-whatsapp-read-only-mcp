@@ -94,3 +94,50 @@ PASS  failure modes give clear statuses  (schema_changed, unreadable_format, no_
 doctor: all 11 checks passed
 $ bun test  → 31 pass, 0 fail (incl. "doctor --fixture passes and prints no content", security test #15)
 $ bun run typecheck && bun run lint  → clean
+
+## T2.1: stdio MCP server with the 5 read-only tools (2026-11-30)
+Built: src/tool-defs.ts (JSON Schema tool list, readOnlyHint on all), src/tools.ts (transport-independent logic), src/mcp.ts (SDK low-level Server, stdio), `chatlens mcp [--profile] [--account]`.
+Evidence:
+$ bun test test/mcp.test.ts
+ (pass) MCP end-to-end over stdio (personal fixture) > tools, formats and allowlist
+ (pass) MCP end-to-end over stdio (business fixture) > tools, formats and allowlist
+ (uses the official SDK Client + StdioClientTransport against `bun src/cli.ts mcp`)
+
+## T2.2: Output format (2026-11-30)
+Built: src/format.ts: untrusted-content header, <<<CHATLENS_CONTENT_BEGIN/END>>> delimiters (content can't fake them), one line per message, 2,000-char truncation, ~8,000-token cap, base64url cursors, masked numbers, time zone with UTC offset.
+Evidence:
+$ bun test test/format.test.ts test/mcp.test.ts
+ (pass) masking / time zone with UTC offset / message line format, media and voice notes
+ (pass) content can't fake the delimiters or break the one-line format
+ (pass) truncation at 2,000 characters with a note / token cap keeps whole lines under the budget / time parsing
+ (pass) paging with cursors, oldest first, and the token cap
+ (pass) read_chat output snapshot  (test/__snapshots__/mcp.test.ts.snap)
+
+## T2.3: Local HTTP on 127.0.0.1 + Keychain token (security test #6) (2026-11-30)
+Built: serveHttp(): Bun.serve on 127.0.0.1 only, SDK WebStandardStreamableHTTPServerTransport (stateless), bearer token (Keychain `chatlens-http-token`, fallback 0600 file), Host-header check against DNS rebinding.
+Evidence:
+$ bun test test/http.test.ts
+ (pass) local HTTP: 127.0.0.1 only, 401 without token, works with token  (0.0.0.0 throws; no token 401; wrong token 401; bad Host 403; SDK HTTP client lists 5 tools and reads)
+ (pass) token is stored privately and reused
+ (pass) chatlens serve --host 0.0.0.0 refuses to start
+
+## T2.4: Profiles (security test #5) (2026-11-30)
+Built: `chatlens profile create|add|remove|list`; `mcp/serve --profile`; unknown profile refuses to start.
+Evidence:
+ (pass) a connection bound to a profile can't see other chats, including via search and counts
+
+## T2.5: Audit log + chatlens activity (2026-11-30)
+Built: src/audit.ts: ~/.chatlens/audit.log, JSON lines, 0600, rotated at 5 MB, metadata only (tool, transport, client, profile, account ids, chat ids, count, ok).
+Evidence:
+ (pass) audit log has metadata only, and chatlens activity shows it
+
+## T2.6: pause / resume (2026-11-30)
+Built: ~/.chatlens/PAUSED flag checked first in every tool call (all transports share runTool) and in sync.
+Evidence:
+ (pass) paused → every tool returns a clear paused error
+
+## T2.7: No write tool (security test #3) (2026-11-30)
+Evidence:
+ (pass) there is no write tool and no code path that drives the WhatsApp app  (exact 5-tool list, readOnlyHint, unknown "send_message" refused, no osascript/AppleScript/System Events/open -a/whatsapp:// in src)
+$ bun src/cli.ts doctor --fixture  → doctor: all 14 checks passed (now includes 3 MCP checks: exact read-only tool list, header on every result, hidden chats never in output)
+$ bun test → 49 pass, 0 fail; typecheck and lint clean

@@ -22,13 +22,13 @@ Work in order unless a task is blocked. Each task lists its acceptance check.
 
 ## Phase 2: MCP server
 
-- [ ] T2.1 stdio server with list_chats, read_chat, search_messages, recent_activity, list_accounts; readOnlyHint on all. Accept: SDK client e2e test on both fixtures.
-- [ ] T2.2 Output format: untrusted-content header, delimiters, truncation, cursors, token cap, masked numbers, time zone. Accept: snapshot tests.
-- [ ] T2.3 Local HTTP (Streamable HTTP) on 127.0.0.1 + Keychain token. Accept: security test #6.
-- [ ] T2.4 Profiles: named chat sets; each connection bound to a profile. Accept: security test #5.
-- [ ] T2.5 Audit log (metadata only) + `chatlens activity`. Accept: log has no content.
-- [ ] T2.6 `pause` / `resume` kill switch across all transports. Accept: paused → every tool returns a clear "paused" error.
-- [ ] T2.7 "No write tool" proof. Accept: security test #3.
+- [x] T2.1 stdio server with list_chats, read_chat, search_messages, recent_activity, list_accounts; readOnlyHint on all. Accept: SDK client e2e test on both fixtures.
+- [x] T2.2 Output format: untrusted-content header, delimiters, truncation, cursors, token cap, masked numbers, time zone. Accept: snapshot tests.
+- [x] T2.3 Local HTTP (Streamable HTTP) on 127.0.0.1 + Keychain token. Accept: security test #6.
+- [x] T2.4 Profiles: named chat sets; each connection bound to a profile. Accept: security test #5.
+- [x] T2.5 Audit log (metadata only) + `chatlens activity`. Accept: log has no content.
+- [x] T2.6 `pause` / `resume` kill switch across all transports. Accept: paused → every tool returns a clear "paused" error.
+- [x] T2.7 "No write tool" proof. Accept: security test #3.
 
 ## Phase 3: Connect every agent
 

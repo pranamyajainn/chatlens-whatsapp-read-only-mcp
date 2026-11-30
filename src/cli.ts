@@ -1,8 +1,10 @@
 #!/usr/bin/env bun
 import { Archive, matchChats, openArchives } from "./archive";
-import { isPaused, loadConfig, setPaused, timezone } from "./config";
+import { readAudit } from "./audit";
+import { isPaused, loadConfig, saveConfig, setPaused, timezone } from "./config";
 import { doctor } from "./doctor";
 import { formatTime } from "./format";
+import { getToken, runStdio, serveHttp } from "./mcp";
 import { STATUS_HELP, type SourceStatus } from "./source";
 import { type SyncResult, syncAll } from "./sync";
 import { VERSION } from "./version";
@@ -91,6 +93,46 @@ function setAllowed(names: string[], allowed: boolean, account?: string) {
   if (allowed) printSync(syncAll());
 }
 
+function profileCmd(sub: string | undefined, rest: string[]): number {
+  const cfg = loadConfig();
+  const [name, ...chats] = rest;
+  if (sub === "list" || !sub) {
+    for (const p of cfg.profiles) {
+      const members = openArchives(undefined, { readonly: true }).flatMap((ar) => {
+        const ids = ar.profileChats(p);
+        const rows = ar.chats().filter((c) => ids.has(c.chat_id));
+        ar.close();
+        return rows;
+      });
+      console.log(`${p}: ${members.length} chat(s)${members.map((c) => `\n  ${c.chat_id}  ${c.allowed ? "" : "(not allowed) "}${c.name}`).join("")}`);
+    }
+    if (!cfg.profiles.length) console.log("no profiles yet: chatlens profile create <name>");
+    return 0;
+  }
+  if (!name || !/^[A-Za-z0-9_-]{1,40}$/.test(name)) throw new CliError("Profile names use letters, digits, - and _ (max 40).");
+  if (sub === "create") {
+    if (!cfg.profiles.includes(name)) cfg.profiles.push(name);
+    saveConfig(cfg);
+    console.log(`profile "${name}" created. Add chats: chatlens profile add ${name} <chat...>`);
+    return 0;
+  }
+  if (sub !== "add" && sub !== "remove") throw new CliError("usage: chatlens profile create|add|remove|list [name] [chat...]");
+  if (!cfg.profiles.includes(name)) throw new CliError(`Profile "${name}" does not exist. Create it first: chatlens profile create ${name}`);
+  const archives = openArchives();
+  try {
+    const all = archives.flatMap((ar) => ar.chats().map((c) => ({ ...c, ar })));
+    for (const q of chats) {
+      const m = matchChats(all, q);
+      if (m.length !== 1) throw new CliError(m.length ? `"${q}" matches ${m.length} chats; use the chat id.` : `No chat matches "${q}".`);
+      m[0]!.ar.setProfile(name, m[0]!.chat_id, sub === "add");
+      console.log(`${sub === "add" ? "added to" : "removed from"} ${name}: ${m[0]!.chat_id}  ${m[0]!.name}`);
+    }
+  } finally {
+    for (const a of archives) a.close();
+  }
+  return 0;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
   const [cmd, sub, ...rest] = args._;
@@ -170,6 +212,32 @@ export async function main(argv: string[]): Promise<number> {
       setPaused(false);
       console.log("ChatLens resumed.");
       return 0;
+    case "mcp":
+      await runStdio({ profile: str(f.profile), account: str(f.account) });
+      return new Promise(() => {}); // runs until the agent closes stdin
+    case "serve": {
+      const cfg = loadConfig();
+      const token = getToken()!;
+      if (f["show-token"]) {
+        console.log(token);
+        return 0;
+      }
+      const port = Number(str(f.port) ?? cfg.http_port);
+      const srv = serveHttp({ host: str(f.host), port, token, profile: str(f.profile), account: str(f.account) });
+      console.log(`ChatLens MCP (Streamable HTTP) on http://127.0.0.1:${srv.port}/mcp`);
+      console.log("Send header: Authorization: Bearer <token>   (get it with: chatlens serve --show-token)");
+      return new Promise(() => {});
+    }
+    case "profile":
+      return profileCmd(sub, rest);
+    case "activity": {
+      const tz = timezone();
+      for (const e of readAudit(Number(str(f.limit) ?? 50)))
+        console.log(
+          `${formatTime(Date.parse(e.ts), tz)}  ${e.transport}${e.client ? `/${e.client}` : ""}  ${e.tool}${e.profile ? ` profile=${e.profile}` : ""}  chats=${e.chat_ids.join(",") || "-"}  count=${e.count}  ${e.ok ? "ok" : `refused (${e.error})`}`,
+        );
+      return 0;
+    }
     default:
       console.error(`Unknown command: ${cmd}\n\n${USAGE}`);
       return 2;

@@ -3,17 +3,51 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Archive, openArchives } from "./archive";
 import { isPaused, loadConfig, saveConfig } from "./config";
 import { FIXTURE_NOW, KEY_TABLES, MARKERS, makeFixture } from "./fixture";
+import { UNTRUSTED_HEADER } from "./format";
+import { createMcpServer } from "./mcp";
 import { archivePath } from "./paths";
 import { findSources, READ_TABLES, readSchema, STATUS_HELP, withSnapshot } from "./source";
 import { syncAll } from "./sync";
+import { LOCAL_TOOL_NAMES } from "./tool-defs";
 
 type Check = { name: string; ok: boolean; info?: string };
 
-/** Extra checks registered by later layers (MCP tools), run on the fixture. */
-export const fixtureChecks: Array<() => Promise<Check[]>> = [];
+/** MCP end-to-end on the fixture: exact read-only tool list, every tool answers, hidden chats never appear. */
+async function mcpChecks(hiddenChatIds: string[]): Promise<Check[]> {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await createMcpServer({ transport: "stdio" }).connect(a);
+  const client = new Client({ name: "chatlens-doctor", version: "1" });
+  await client.connect(b);
+  try {
+    const { tools } = await client.listTools();
+    const names = tools.map((t) => t.name).sort();
+    const readOnly = tools.every((t) => t.annotations?.readOnlyHint === true);
+    const outputs: string[] = [];
+    for (const [name, args] of [
+      ["list_chats", {}],
+      ["read_chat", { chat: "Client Alpha" }],
+      ["search_messages", { query: MARKERS.hindi }],
+      ["recent_activity", { since: "30d" }],
+      ["list_accounts", {}],
+    ] as const) {
+      const r = await client.callTool({ name, arguments: args });
+      outputs.push((r.content as Array<{ text: string }>).map((c) => c.text).join("\n") + (r.isError ? "\nERROR" : ""));
+    }
+    const leaks = outputs.filter((o) => hiddenChatIds.some((id) => o.includes(id)) || o.includes(MARKERS.denied)).length;
+    return [
+      { name: "MCP tools are exactly the 5 read-only tools", ok: names.join() === LOCAL_TOOL_NAMES.toSorted().join() && readOnly, info: `${names.length} tools` },
+      { name: "every tool answers with the untrusted-content header", ok: outputs.every((o) => o.startsWith(UNTRUSTED_HEADER) && !o.endsWith("ERROR")), info: `${outputs.length} calls` },
+      { name: "chats not allowed never appear in tool output", ok: leaks === 0, info: `${hiddenChatIds.length} hidden chats checked` },
+    ];
+  } finally {
+    await client.close();
+  }
+}
 
 const fileState = (p: string) => `${createHash("sha256").update(readFileSync(p)).digest("hex")}@${statSync(p).mtimeMs}`;
 const folderState = (folder: string) =>
@@ -99,14 +133,22 @@ async function fixtureDoctor(): Promise<Check[]> {
     add("no key or session data in archives", keyHits === 0);
 
     // Deny purges content from the raw file.
-    const ar = new Archive(ids[0]!);
-    const vendor = ar.chats().find((c) => c.source_pk === 2)!;
-    ar.setAllowed(vendor.chat_id, false);
-    ar.close();
-    add("deny purges message text from the archive file", !readFileSync(archivePath(ids[0]!)).includes(Buffer.from(MARKERS.denied)));
+    for (const id of ids) {
+      const ar = new Archive(id);
+      ar.setAllowed(ar.chats().find((c) => c.source_pk === 2)!.chat_id, false); // the vendor chat
+      ar.close();
+    }
+    const purged = ids.every((id) => !readFileSync(archivePath(id)).includes(Buffer.from(MARKERS.denied)));
+    add("deny purges message text from the archive file", purged);
 
     add("WhatsApp files unchanged (hash + mtime)", folderState(personal.folder) + folderState(business.folder) === before);
-    for (const extra of fixtureChecks) checks.push(...(await extra()));
+    const hidden = ids.flatMap((id) => {
+      const a = new Archive(id, { readonly: true });
+      const h = a.chats().filter((c) => !c.allowed).map((c) => c.chat_id);
+      a.close();
+      return h;
+    });
+    checks.push(...(await mcpChecks(hidden)));
   });
 
   // Failure modes: each must give a clear status, never an empty success.
