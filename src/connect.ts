@@ -15,8 +15,8 @@ export interface Agent {
   /** folder whose presence means the agent is installed, relative to HOME */
   detect: string;
   format: "json" | "toml";
-  /** JSON key holding servers */
-  key?: string;
+  /** JSON path to the object holding servers */
+  key?: string[];
   entry?: (command: string, args: string[]) => object;
   /** false → print-only (format not verified) */
   verified: boolean;
@@ -24,6 +24,7 @@ export interface Agent {
 }
 
 const std = (command: string, args: string[]) => ({ command, args });
+const MCP = ["mcpServers"];
 
 export const AGENTS: Agent[] = [
   {
@@ -32,7 +33,7 @@ export const AGENTS: Agent[] = [
     file: ".claude.json",
     detect: ".claude",
     format: "json",
-    key: "mcpServers",
+    key: MCP,
     entry: (command, args) => ({ type: "stdio", command, args, env: {} }),
     verified: true,
     note: "Same as: claude mcp add --scope user chatlens -- <command>. Restart Claude Code.",
@@ -43,46 +44,67 @@ export const AGENTS: Agent[] = [
     file: "Library/Application Support/Claude/claude_desktop_config.json",
     detect: "Library/Application Support/Claude",
     format: "json",
-    key: "mcpServers",
+    key: MCP,
     entry: std,
     verified: true,
     note: "Quit and reopen the Claude app.",
   },
   { id: "codex", label: "Codex (CLI and app)", file: ".codex/config.toml", detect: ".codex", format: "toml", verified: true },
-  { id: "gemini", label: "Gemini CLI", file: ".gemini/settings.json", detect: ".gemini", format: "json", key: "mcpServers", entry: std, verified: true },
-  { id: "cursor", label: "Cursor", file: ".cursor/mcp.json", detect: ".cursor", format: "json", key: "mcpServers", entry: std, verified: true },
+  { id: "gemini", label: "Gemini CLI", file: ".gemini/settings.json", detect: ".gemini", format: "json", key: MCP, entry: std, verified: true },
   {
-    id: "windsurf",
-    label: "Windsurf",
-    file: ".codeium/windsurf/mcp_config.json",
-    detect: ".codeium/windsurf",
+    id: "cursor",
+    label: "Cursor",
+    file: ".cursor/mcp.json",
+    detect: ".cursor",
     format: "json",
-    key: "mcpServers",
+    key: MCP,
+    entry: (command, args) => ({ type: "stdio", command, args }),
+    verified: true,
+  },
+  {
+    id: "devin",
+    label: "Devin Desktop (formerly Windsurf)",
+    file: ".config/devin/mcp_config.json",
+    detect: ".config/devin",
+    format: "json",
+    key: MCP,
     entry: std,
     verified: true,
   },
-  { id: "qwen", label: "Qwen Code", file: ".qwen/settings.json", detect: ".qwen", format: "json", key: "mcpServers", entry: std, verified: true },
   {
-    id: "opencode",
-    label: "opencode",
-    file: ".config/opencode/opencode.json",
-    detect: ".config/opencode",
+    id: "windsurf",
+    label: "Windsurf (legacy path)",
+    file: ".codeium/windsurf/mcp_config.json",
+    detect: ".codeium/windsurf",
     format: "json",
-    key: "mcp",
-    entry: (command, args) => ({ type: "local", command: [command, ...args], enabled: true }),
-    verified: true,
+    key: MCP,
+    entry: std,
+    verified: false,
+    note: "Windsurf is now Devin Desktop; this old path is not verified. Use chatlens connect devin, or add it by hand.",
   },
+  { id: "qwen", label: "Qwen Code", file: ".qwen/settings.json", detect: ".qwen", format: "json", key: MCP, entry: std, verified: true },
   {
     id: "kimi",
     label: "Kimi CLI",
     file: ".kimi/mcp.json",
     detect: ".kimi",
     format: "json",
-    key: "mcpServers",
-    entry: std,
-    verified: false,
-    note: "Format not verified: add it by hand.",
+    key: MCP,
+    entry: (command, args) => ({ command, args, env: {} }),
+    verified: true,
   },
+  {
+    id: "opencode",
+    label: "opencode",
+    file: ".config/opencode/opencode.json",
+    detect: ".config/opencode",
+    format: "json",
+    key: ["mcp", "servers"],
+    entry: (command, args) => ({ type: "local", command: [command, ...args] }),
+    verified: true,
+    note: "opencode config V2 shape (mcp.servers).",
+  },
+  { id: "grok", label: "Grok Build CLI", file: ".grok/config.toml", detect: ".grok", format: "toml", verified: true },
 ];
 
 /** How to run this chatlens: compiled binary → itself; dev checkout → bun + the cli script. */
@@ -104,7 +126,7 @@ const blockRe = new RegExp(`${BEGIN.replace(/[.*+?^${}()|[\]\\`]/g, "\\$&")}\\n[
 
 export function snippet(agent: Agent, command: string, args: string[]): string {
   if (agent.format === "toml") return tomlBlock(command, args);
-  return JSON.stringify({ [agent.key!]: { [NAME]: agent.entry!(command, args) } }, null, 2);
+  return JSON.stringify(agent.key!.reduceRight<object>((inner, k) => ({ [k]: inner }), { [NAME]: agent.entry!(command, args) }), null, 2);
 }
 
 export type Outcome = "added" | "updated" | "unchanged" | "removed" | "not-connected" | "not-installed" | "print-only" | "error";
@@ -116,6 +138,29 @@ export interface Change {
   backup?: string;
   diff?: string[];
   message?: string;
+}
+
+type Obj = Record<string, unknown>;
+/** The servers object at `path`, created on demand when `create` is set. */
+function at(obj: Obj, path: string[], create: boolean): Obj | undefined {
+  let cur: Obj = obj;
+  for (const k of path) {
+    const next = cur[k];
+    if (next === undefined || next === null) {
+      if (!create) return undefined;
+      cur[k] = {};
+    } else if (typeof next !== "object" || Array.isArray(next)) return undefined;
+    cur = cur[k] as Obj;
+  }
+  return cur;
+}
+/** Remove empty objects ChatLens left behind along `path`. */
+function prune(obj: Obj, path: string[]) {
+  for (let i = path.length; i > 0; i--) {
+    const parent = at(obj, path.slice(0, i - 1), false);
+    const child = parent?.[path[i - 1]!];
+    if (parent && child && typeof child === "object" && !Object.keys(child).length) delete parent[path[i - 1]!];
+  }
 }
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
@@ -150,20 +195,22 @@ export function connectAgent(agent: Agent, profile?: string, dryRun = false): Ch
     return { agent, outcome: old ? "updated" : "added", file, backup: b, diff };
   }
 
-  let obj: Record<string, unknown>;
+  let obj: Obj;
   try {
     obj = current.trim() ? JSON.parse(current) : {};
   } catch {
     return { agent, outcome: "error", file, message: "config is not plain JSON (comments?); left as is. Use chatlens connect --print." };
   }
-  const servers = (obj[agent.key!] ?? {}) as Record<string, unknown>;
+  const where = agent.key!.join(".");
+  const servers = at(structuredClone(obj), agent.key!, true);
+  if (!servers) return { agent, outcome: "error", file, message: `${where} is not an object; left as is.` };
   const want = agent.entry!(command, args);
   const had = servers[NAME];
   if (JSON.stringify(had) === JSON.stringify(want)) return { agent, outcome: "unchanged", file };
-  const diff = [...(had ? [`- ${agent.key}.${NAME} = ${JSON.stringify(had)}`] : []), `+ ${agent.key}.${NAME} = ${JSON.stringify(want)}`];
+  const diff = [...(had ? [`- ${where}.${NAME} = ${JSON.stringify(had)}`] : []), `+ ${where}.${NAME} = ${JSON.stringify(want)}`];
   if (dryRun) return { agent, outcome: had ? "updated" : "added", file, diff };
   const b = backup(file);
-  obj[agent.key!] = { ...servers, [NAME]: want };
+  at(obj, agent.key!, true)![NAME] = want;
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(obj, null, 2)}\n`);
   return { agent, outcome: had ? "updated" : "added", file, backup: b, diff };
@@ -179,17 +226,17 @@ export function disconnectAgent(agent: Agent): Change {
     writeFileSync(file, current.replace(blockRe, "").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, ""));
     return { agent, outcome: "removed", file, backup: b };
   }
-  let obj: Record<string, unknown>;
+  let obj: Obj;
   try {
     obj = JSON.parse(current);
   } catch {
     return { agent, outcome: "error", file, message: "config is not plain JSON; left as is." };
   }
-  const servers = obj[agent.key!] as Record<string, unknown> | undefined;
+  const servers = at(obj, agent.key!, false);
   if (!servers || !(NAME in servers)) return { agent, outcome: "not-connected", file };
   const b = backup(file);
   delete servers[NAME];
-  if (!Object.keys(servers).length) delete obj[agent.key!];
+  prune(obj, agent.key!);
   writeFileSync(file, `${JSON.stringify(obj, null, 2)}\n`);
   return { agent, outcome: "removed", file, backup: b };
 }

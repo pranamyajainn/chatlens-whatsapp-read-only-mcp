@@ -292,3 +292,15 @@ test("the reader only queries whitelisted tables (static check)", () => {
   for (const t of tables) expect(allowed.has(t!)).toBe(true);
   for (const k of KEY_TABLES) expect(src.includes(`'${k}'`) || src.includes(`"${k}"`)).toBe(false);
 });
+
+test("chat type comes from the JID suffix first, ZSESSIONTYPE only as fallback", async () => {
+  const { chatType } = await import("../src/source");
+  expect(chatType("status@broadcast", 3)).toBe("status");
+  expect(chatType("120363000000000001@g.us", 0)).toBe("group");
+  expect(chatType("1700000001@broadcast", 3)).toBe("broadcast");
+  expect(chatType("120363000000000009@newsletter", 4)).toBe("channel");
+  expect(chatType("910000000101@s.whatsapp.net", 1)).toBe("direct");
+  expect(chatType("12345678901234@lid", null)).toBe("direct");
+  expect(chatType("odd-id", 1)).toBe("group");
+  expect(chatType("odd-id", 9)).toBe("unknown");
+});

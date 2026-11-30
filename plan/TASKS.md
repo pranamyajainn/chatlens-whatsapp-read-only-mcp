@@ -6,7 +6,7 @@ Work in order unless a task is blocked. Each task lists its acceptance check.
 ## Phase 0: Setup
 
 - [x] T0.1 Init git repo, Bun + TypeScript, lint, typecheck, test runner, `.gitignore` (.env, *.db, *.sqlite, archives, snapshots). Accept: `bun test`, typecheck and lint run clean.
-- [ ] T0.2 Research check → docs/RESEARCH.md: MCP TS SDK version and transports; MCP authorization spec; each agent format in AGENT_SETUP.md; WhatsApp Mac schema from public sources; Cloudflare remote MCP + OAuth packages. Accept: every item has a link and a date.
+- [x] T0.2 Research check → docs/RESEARCH.md: MCP TS SDK version and transports; MCP authorization spec; each agent format in AGENT_SETUP.md; WhatsApp Mac schema from public sources; Cloudflare remote MCP + OAuth packages. Accept: every item has a link and a date.
 - [x] T0.3 Synthetic fixture generator per docs/TESTING.md, personal + business accounts + broken variants. Accept: deterministic, used by tests, no real data.
 
 ## Phase 1: Reader and archive
@@ -33,7 +33,7 @@ Work in order unless a task is blocked. Each task lists its acceptance check.
 ## Phase 3: Connect every agent
 
 - [x] T3.1 `chatlens connect` / `disconnect` / `--print`: backups, diff, idempotent. Accept: temp-HOME tests.
-- [ ] T3.2 Verified support for each agent in AGENT_SETUP.md section A. Unverifiable ones → `--print` only, noted in RESEARCH.md. Accept: one test per supported agent.
+- [x] T3.2 Verified support for each agent in AGENT_SETUP.md section A. Unverifiable ones → `--print` only, noted in RESEARCH.md. Accept: one test per supported agent.
 
 ## Phase 4: Background service and install
 

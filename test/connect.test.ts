@@ -22,7 +22,7 @@ function seed(home: string) {
     const content =
       a.format === "toml"
         ? 'model = "o4"\n\n[mcp_servers.other]\ncommand = "other"\nargs = []\n'
-        : `${JSON.stringify({ theme: "dark", [a.key!]: { other: { command: "other", args: [] } } }, null, 2)}\n`;
+        : `${JSON.stringify({ theme: "dark", ...a.key!.reduceRight<object>((inner, k) => ({ [k]: inner }), { other: { command: "other", args: [] } }) }, null, 2)}\n`;
     writeFileSync(f, content);
     files[a.id] = content;
   }
@@ -39,7 +39,7 @@ test("connect --all adds entries with backups, is idempotent, disconnect restore
   expect(first.code).toBe(0);
   const verified = AGENTS.filter((a) => a.verified);
   for (const a of verified) expect(first.out).toContain(`${a.label}: added`);
-  expect(first.out).toContain("Kimi CLI: print-only");
+  expect(first.out).toContain("Windsurf (legacy path): print-only");
   expect(backups(h.dir)).toHaveLength(verified.length);
   const { command } = chatlensCommand();
   for (const a of verified) {
@@ -49,13 +49,13 @@ test("connect --all adds entries with backups, is idempotent, disconnect restore
     if (a.format === "json") {
       const obj = JSON.parse(text);
       expect(obj.theme).toBe("dark");
-      const e = obj[a.key!].chatlens;
-      if (a.id === "opencode") expect(e).toMatchObject({ type: "local", enabled: true, command: [command, expect.any(String), "mcp"] });
+      const e = a.key!.reduce((o, k) => o[k], obj).chatlens;
+      if (a.id === "opencode") expect(e).toEqual({ type: "local", command: [command, expect.any(String), "mcp"] });
       else expect(e).toMatchObject({ command, args: [expect.stringMatching(/cli\.ts$/), "mcp"] });
     } else expect(text).toMatch(/\[mcp_servers\.chatlens\]\ncommand = ".+"\nargs = \[".+","mcp"\]/);
   }
-  // Kimi (unverified) is never edited
-  expect(readFileSync(join(h.dir, ".kimi/mcp.json"), "utf8")).toBe(original.kimi!);
+  // Unverified formats are never edited
+  expect(readFileSync(join(h.dir, ".codeium/windsurf/mcp_config.json"), "utf8")).toBe(original.windsurf!);
 
   const second = run(["connect", "--all"]);
   for (const a of verified) expect(second.out).toContain(`${a.label}: unchanged`);
@@ -78,7 +78,7 @@ test("one test per supported agent: connect writes the documented shape", () => 
     expect(c.backup).toBeUndefined(); // no file before → nothing to back up
     const text = readFileSync(join(h.dir, a.file), "utf8");
     if (a.format === "toml") expect(text).toContain("[mcp_servers.chatlens]");
-    else expect(JSON.parse(text)[a.key!].chatlens).toBeDefined();
+    else expect(a.key!.reduce((o, k) => o[k], JSON.parse(text)).chatlens).toBeDefined();
     expect(connectAgent(a).outcome).toBe("unchanged");
     h.cleanup();
   }

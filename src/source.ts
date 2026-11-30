@@ -159,7 +159,7 @@ export interface SrcChat {
   pk: number;
   jid: string;
   name: string | null;
-  type: "direct" | "group" | "broadcast" | "status" | "unknown";
+  type: "direct" | "group" | "broadcast" | "status" | "channel" | "unknown";
   lastMessageAt: number | null;
 }
 
@@ -178,7 +178,16 @@ export interface SrcMessage {
   replyTo: number | null;
 }
 
-const SESSION_TYPES: Record<number, SrcChat["type"]> = { 0: "direct", 1: "group", 2: "broadcast", 3: "status" };
+const SESSION_TYPES: Record<number, SrcChat["type"]> = { 0: "direct", 1: "group" };
+/** JID suffix first: public sources disagree on ZSESSIONTYPE 2, 3 and 4 (see docs/RESEARCH.md §4). */
+export function chatType(jid: string, sessionType: number | null): SrcChat["type"] {
+  if (jid === "status@broadcast") return "status";
+  if (jid.endsWith("@g.us")) return "group";
+  if (jid.endsWith("@broadcast")) return "broadcast";
+  if (jid.endsWith("@newsletter")) return "channel";
+  if (jid.endsWith("@s.whatsapp.net") || jid.endsWith("@lid")) return "direct";
+  return SESSION_TYPES[sessionType ?? -1] ?? "unknown";
+}
 
 export function readChats(db: Database): SrcChat[] {
   return db
@@ -190,7 +199,7 @@ export function readChats(db: Database): SrcChat[] {
       pk: r.Z_PK,
       jid: r.ZCONTACTJID!,
       name: r.ZPARTNERNAME,
-      type: SESSION_TYPES[r.ZSESSIONTYPE ?? -1] ?? "unknown",
+      type: chatType(r.ZCONTACTJID!, r.ZSESSIONTYPE),
       lastMessageAt: r.ZLASTMESSAGEDATE == null ? null : coreDataToMs(r.ZLASTMESSAGEDATE),
     }));
 }

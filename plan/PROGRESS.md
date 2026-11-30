@@ -179,3 +179,15 @@ Evidence:
  (pass) format change: sync stops, archive is kept, status and message are clear  (not_sqlite → unreadable_format, missing column → schema_changed; archive message count unchanged; list_accounts shows the status; archive still readable)
 Also fixed: an empty token file can never authorize HTTP (token must be 32+ chars; uninstall deletes the file).
 $ bun test → 61 pass, 0 fail; typecheck and lint clean
+
+## T0.2: Research check → docs/RESEARCH.md (2026-11-30)
+Built: docs/RESEARCH.md: MCP SDK (v1 1.32.2 vs v2 2.4.0, transports), MCP authorization spec 2026-07-28, every agent format in AGENT_SETUP.md (+ Devin Desktop, Grok Build), WhatsApp Mac schema from 4 public sources (with conflicts listed), Cloudflare OAuth provider 1.4.0 and vitest-plugin 1.10.1, Bun SQLite. Every item has a link and the date 2026-11-30. Section 8 records what changed in the build because of it.
+Evidence: docs/RESEARCH.md (sections 1-8). Applied: chat type by JID suffix (new test "chat type comes from the JID suffix first"), agent formats updated, cloud endpoint does not claim 2026-07-28, vitest-plugin instead of the deprecated pool.
+
+## T3.2: Verified support for each agent (2026-11-30)
+Built: verified formats wired into src/connect.ts: Claude Code, Claude desktop, Codex, Gemini CLI, Cursor (type stdio), Devin Desktop (new path), Qwen Code, Kimi CLI, opencode (V2 mcp.servers), Grok Build CLI. Legacy Windsurf path is print-only (not verified). Nod/n8n uses the local HTTP route (generic help).
+Evidence:
+$ bun test test/connect.test.ts
+ (pass) one test per supported agent: connect writes the documented shape  (loops over all 10 verified agents)
+ (pass) connect --all adds entries with backups, is idempotent, disconnect restores  (legacy Windsurf file untouched)
+$ bun test → 62 pass, 0 fail
