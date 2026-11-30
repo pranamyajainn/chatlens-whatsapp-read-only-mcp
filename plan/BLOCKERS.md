@@ -27,7 +27,10 @@ Steps for Pranamya:
 4. Tell Claude Code "done T5.8" and paste nothing secret in chat. Claude Code will run the KV and deploy steps in docs/DEPLOY.md and ask you to type the secrets into `npx wrangler secret put` yourself.
 After this, Claude Code will: create the KV namespaces, deploy a test version, check the metadata URL, and walk you through pairing your Mac and adding the connector in claude.ai.
 
-## T7.1: Real WhatsApp on your Mac (first real-device check)
+## T7.1: Real WhatsApp on your Mac (first real-device check): RESOLVED 30 Nov 2026
+Resolved: WhatsApp is installed and linked; Full Disk Access granted to ~/.local/bin/chatlens; doctor --deep passes (counts only). See docs/RESEARCH.md §9.
+
+Original entry:
 Needed: WhatsApp installed and linked on this Mac, and Full Disk Access for chatlens.
 Why: on 30 Nov 2026 `chatlens doctor` found no WhatsApp data folder on this Mac. The schema is built from public sources that disagree on some values (docs/RESEARCH.md §4); only your real database can settle them.
 Steps for Pranamya:

@@ -297,3 +297,15 @@ $ npx wrangler deploy → https://chatlens.chatlens-cloud.workers.dev (Version 6
 Live checks (curl): /privacy 200; /.well-known/oauth-authorization-server has registration_endpoint + S256; /.well-known/oauth-protected-resource/mcp ok; POST /mcp without token → 401 with resource_metadata; /login shows email + password and "Create an account"; /login/dev → 404 (dev login off); bad device token → 401; /api/pair/start → 8-char code, status "pending".
 $ bun test → 72 pass, 0 fail; typecheck and lint clean
 Not done by Claude Code: creating an account on the live site (that is for Pranamya or customers).
+
+## T7.1: Real WhatsApp on Pranamya's Mac (2026-11-30)
+Built/fixed from real data: chats whose name is a phone number are masked (60 chats); HTML-entity decoding; unlinked Business folder no longer counts as an error; `doctor --deep` count-only checks. chatlens installed at ~/.local/bin, Full Disk Access granted by Pranamya, launchd sync service running.
+Evidence (counts only, run by launchd as the chatlens binary):
+$ chatlens doctor --deep
+PASS  required columns  (all present, fingerprint 5ad70fbf5b2909c4)
+PASS  row counts  (317 chats, 49466 messages, 29668 group members, 44067 media items)
+PASS  chat names (HTML-escaped / phone number used as name / empty)  (0 / 60 / 1)
+PASS  own account id source  (OwnJabberID in preferences)
+doctor: all 17 checks passed
+$ chatlens status → account 60b79fa13fc3 status ok, 0/317 chats allowed, 0 messages
+Findings recorded in docs/RESEARCH.md §9. bun test → 75 pass.

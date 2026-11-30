@@ -102,3 +102,19 @@ ZMESSAGETYPE 4/5/7/8/10/11/14/15 and ZSESSIONTYPE 2/3/4 meanings; own-JID locati
 - Agents: Cursor gets `type: "stdio"`; opencode uses the V2 `mcp.servers` shape; Devin Desktop added at its new path; legacy Windsurf path is print-only; Kimi CLI and Grok Build verified and supported.
 - Vitest: switched to `@cloudflare/vitest-plugin` 1.10.1 with vitest 5.1.2.
 - MCPB: built a manifest for the Claude desktop bundle (T6.2); not yet tried inside Claude Desktop.
+
+## 9. Verified on the real Mac (30 Nov 2026, counts only via `chatlens doctor --deep`)
+
+No chat names or message text were read by Claude Code for this. Source: Pranamya's WhatsApp for Mac, linked personal account.
+
+- Container: `group.net.whatsapp.WhatsApp.shared` (messages in `ChatStorage.sqlite`). A `group.net.whatsapp.WhatsAppSMB.shared` folder also exists on a personal-only Mac, without a chat database → ChatLens shows it as not_linked and no longer counts it as an error. Also present: `.private`, `.family`.
+- Full Disk Access is required (without it: EPERM → `no_disk_access`). It must be granted to the chatlens binary and applies when launchd runs it (sync service); a rebuilt (ad-hoc signed) binary needs it granted again.
+- All required columns present. Schema fingerprint 5ad70fbf5b2909c4. 18 tables in ChatStorage.sqlite. 317 chats, ~49,500 messages.
+- ZMESSAGETYPE (count / with text): 0 text 32,784/32,784; 6 system 4,926/1,490; 1 image 4,404/0; 7 link 4,186/4,186; 14 → 784/145; 10 → 500/143; 2 video 469/0 (455 with duration); 8 document 448; 75 → 170; 3 voice 163 (all with duration); 15 sticker 156; 11 gif 111; 66 → 82; 4 contact 73 (vCard set); 5 location 7 (no vCard); rarer: 46, 19, 43, 68, 20, 12, 23, 55, 41, 42, 27, 69, 28, 54.
+  → Mapping confirmed for 0, 1, 2, 3, 4 (contact), 5 (location), 7 (link), 8, 11, 15. Type 14 kept as "deleted" (text hidden: the safe side). 6, 10, 66, 75 and rarer types show their text if any, else "[empty]".
+- Almost every message has a ZMEDIAITEM row (32,754 of 32,784 text messages), and ZLATITUDE / ZVCARDSTRING are filled for images too → media is labelled by ZMESSAGETYPE only, as ChatLens does.
+- ZSESSIONTYPE / JID kind: 0 = direct (155 `@lid`, 37 phone JIDs), 1 = group (90), 2 = status (1), 3 = other (4), 4 = community group (26), 5 = channel (4). JID-suffix-first classification is right; 3 stays "unknown".
+- Most direct chats are keyed by `@lid`, not phone number → no number to mask; names come from ZPARTNERNAME.
+- 60 chats have the formatted phone number (with bidi marks) as ZPARTNERNAME → now masked by `displayName()`. 0 names are HTML-escaped (the `&amp;` seen once was the chat display, not the data). 1 chat has no name.
+- ZPARENTMESSAGE is set on 214 messages (replies).
+- Own account id: `OwnJabberID` exists in the container's preferences plist (was "not verified" in §4.8).
